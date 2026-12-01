@@ -24,6 +24,15 @@ struct {
 static volatile uint32_t ntsc_diag_error = 0;//診断用: 検知したメモリ破壊 (1:Fontp 2:vram 4:videomode 8:フォントRAM境界 16:DMAバッファ境界 32:走査線カウンタ 64:拡大倍率)
 static uint32_t ntsc_diag_frames = 0;//診断用: 破壊を検知した時のフレーム数
 
+//メインループ停滞診断カウンタ (実体はmain.c。停滞時にUARTへ出力して
+//タイマーだけが動き続けているか (mainのみ止まっているか) を判別する)
+extern volatile uint32_t diag_usb_ticks;
+extern volatile uint32_t diag_timer_ticks;
+//フィールド境界フック (表示反映) の診断カウンタ (実体はinit.h内)
+//ticks=呼出回数、skip=シャドウ未準備でスキップした回数
+volatile uint32_t diag_hook_ticks = 0;
+volatile uint32_t diag_hook_skip = 0;
+
 //NTSCの1走査線ごとに呼ばれる (_g.linecnt++: TICK()、WAIT -n用)
 // フラッシュ書込中もDMA割込みから呼ばれるためRAM配置する
 static void __not_in_flash_func(ntsc_line_callback)(void) {
@@ -119,6 +128,7 @@ void vram_to_tvram_all(bool visible_cursor) {
 //DMA割込みから到達可能なこの関数はRAM配置必須。memcpy自体がフラッシュ配置の
 //ため呼べず、ループでコピーする (sound.h:60のnoinline教訓に従いRAM配置を保証)
 static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(void) {
+    diag_hook_ticks++;
     if (tvram_shadow_ready) {
         //TVRAM/tvram_shadowはaligned(4)。サイズ=WIDTH_XMAX*WIDTH_Y*2+1 (4321B)
         //のためワードコピー+末尾バイト
@@ -133,10 +143,10 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
             *db++ = *sb++;
         }
         tvram_shadow_ready = 0;
+    } else {
+        diag_hook_skip++;//シャドウ未準備: このフィールドの表示反映をスキップ
     }
 }
-
-//NTSCビデオ出力を初期化し開始する (クロックはNTSC用の157.5MHz設定済みのこと)
 void ntsc_init() {
     ntsc_fg.canary1 = 0xC0DE6001;//診断用カナリア
     ntsc_fg.canary2 = 0xC0DE6002;
@@ -178,6 +188,34 @@ void putc_long_press_key() {
 
 bool timer(repeating_timer_t* rt) {
     frames++;
+    diag_timer_ticks++;
+    //60Hzタイマー停滞診断: 本来16.7ms間隔の呼出が50ms以上空いたら出力。
+    //DMA合成の取りこぼし (merge) 増加も監視する (取りこぼしが多いと表示が古い
+    //バッファの再生になり、画面が一瞬止まって見える)
+    static uint64_t tm_prev = 0;
+    static uint32_t merge_prev = 0;
+    uint64_t now = time_us_64();
+    uint32_t mev = ntscv_debug_events();
+    if (tm_prev) {
+        uint64_t gap = now - tm_prev;
+        uint32_t md = mev - merge_prev;
+        if (gap > 25000) {//通常16.7ms → 25ms以上空いたら遅延
+            diag_log("[TSTALL]");
+            diag_log_hex(" us=", (uint32_t)gap);
+            diag_log_hex(" usb=", diag_usb_ticks);
+            diag_log_hex(" mrg=", md);
+            diag_log_hex(" hk=", diag_hook_ticks);
+            diag_log_hex(" hskip=", diag_hook_skip);
+        } else if (md > 2) {//合成取りこぼしが1フレームに2超で出力
+            diag_log("[MRG]");
+            diag_log_hex(" d=", md);
+            diag_log_hex(" usb=", diag_usb_ticks);
+            diag_log_hex(" hk=", diag_hook_ticks);
+            diag_log_hex(" hskip=", diag_hook_skip);
+        }
+    }
+    tm_prev = now;
+    merge_prev = mev;
     watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
     psg_tick();
     set_tone();
@@ -257,10 +295,28 @@ bool timer(repeating_timer_t* rt) {
     //TVRAMへの反映はフィールド境界フック (field_display_update) のmemcpyで行う。
     //60Hzタイマーからの非同期コピーはフィールドとのうなりで約5.4秒周期の
     //ティア線/画面ジャンプを生じていたため
-    //中でsleep_ms()が呼ばれたときに止まるので、本来タイマーの中でtuh_task()を呼び出してはいけないが、なぜか動いている
-    //pico-sdk/lib/tinyusb/src/osal/osal_pico.h　のosal_task_delay()のsleepをwhileループに置き換えると解決する
-    tuh_task();
+    //USB処理 (tuh_task) はusb_timer (1ms) に移した: 60Hzタイマー内の処理が長いと
+    //メインループ (キー入力→文字表示) が一瞬止まり、対話入力がもたつくため
     putc_long_press_key();
+    return true;
+}
+
+//USBホスト処理専用タイマー (1ms): 60Hzタイマーからtuh_taskを分離し、
+//表示更新のたびにキー入力が止まるのを防ぐ。キーボードのHIDエンドポイントは
+//通常8-10ms間隔 (ゲーミングは1ms) でレポートを送るため1msポーリングで十分。
+//tuh_taskは1つのコンテキストからのみ呼ぶこと (メインループとの混用は競合する)。
+//RUN中のINPUT/ESCも本タイマー経由で動作し続ける
+bool usb_timer(repeating_timer_t* rt) {
+    diag_usb_ticks++;
+    //USBタイマー停滞診断: 本来1ms間隔の呼出が50ms以上空いたら出力
+    static uint64_t us_prev = 0;
+    uint64_t now = time_us_64();
+    if (us_prev && now - us_prev > 50000) {
+        diag_log("[USTALL]");
+        diag_log_hex(" us=", (uint32_t)(now - us_prev));
+    }
+    us_prev = now;
+    tuh_task();
     return true;
 }
 
@@ -331,6 +387,12 @@ void pico_init() {
     tuh_init(BOARD_TUH_RHPORT);
     tuh_task();//消すと起動時にキーボード接続していた時に、認識しない時がある？
     add_repeating_timer_us(-16666, timer, NULL, &out);//60FPS
+    //USBホスト処理専用タイマー (1ms): 60Hzタイマーからtuh_taskを分離
+    //(キー入力中の表示もたつき対策。usb_timer参照)
+    //正の周期 = 前回の処理完了から1ms後に再実行。負の周期 (開始時刻基準) だと
+    //tuh_taskが1msを超えた場合に連続実行となり、画面更新が一瞬止まるため
+    static repeating_timer_t usb_timer_obj;
+    add_repeating_timer_us(1000, usb_timer, NULL, &usb_timer_obj);
     //ウォッチドッグ: core0が固まったら自動再起動する (timer()でfeedする)
     watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 }

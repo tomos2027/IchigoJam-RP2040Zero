@@ -140,11 +140,20 @@ extern "C" {
 #define NTSCV_FIELD_ACTIVE_LINES 216   /* 有効映像 = 216ライン                     */
 
 #define NTSCV_PWM_WRAP        10        /* wrap+1 = 11サイクル = 1サンプル */
-#define NTSCV_SAMPLES_PER_LINE 908      /* 908サンプル = 9988サイクル = 63.483us/line */
+/* 909サンプル = 9999サイクル = 63.4857us/line。
+   フィールドレート = 157.5MHz/(262.5×9999) = 60.0057Hz。
+   908サンプル (60.0716Hz) の時代は固定60Hzの液晶TVとのうなり (0.0716Hz)
+   で約14秒周期のフレーム落ち/薄い滑る線が発生したため、60Hzに最も近い
+   909 (うなり0.0057Hz = 約3分周期、実用上不可視) を採用。
+   サブキャリア = 157.5MHz/44 = 3.579545MHz (規格値) は不変。
+   ※1ラインが奇数サンプルのため行バッファ内の2ライン目は2バイト整列に
+   なるが、DMAはチャンク (2ライン=3636バイト=4の倍数) 単位で整合し、
+   M0+の非整列32bitストアも許容されるため動作する。 */
+#define NTSCV_SAMPLES_PER_LINE 909      /* 909サンプル = 9999サイクル = 63.4857us/line */
 #define NTSCV_CHUNK_LINES 2             /* 1DMA転送=2走査線 (再arm期限127µs) */
-#define NTSCV_CHUNK_SAMPLES (NTSCV_CHUNK_LINES * NTSCV_SAMPLES_PER_LINE) /* 1816 */
+#define NTSCV_CHUNK_SAMPLES (NTSCV_CHUNK_LINES * NTSCV_SAMPLES_PER_LINE) /* 1818 */
 
-/* ロング同期用 (元ドライバのvsync): 同期[0,840) + 黒[840,908) */
+/* ロング同期用 (元ドライバのvsync): 同期[0,840) + 黒[840,909) */
 #define NTSCV_LONG_SYNC_SAMPLES (NTSCV_SAMPLES_PER_LINE - NTSCV_H_SYNC_SAMPLES)
 
 /* 垂直同期スタイル: S_Aのみ元ドライバのロング同期、それ以外は規格EQ/SERR */

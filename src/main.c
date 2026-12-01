@@ -30,6 +30,16 @@ STATIC void exec(char* s) {
 //ストール/破壊されて映像DMA割込みが止まり画面が消えるため、IRQエントリをXIP非依存にする
 static uint32_t ram_vtable[64] __attribute__((aligned(256)));
 
+//メインループ停滞診断 (GP0/1 115200bpsへ出力)。
+//メインループが50ms以上止まった瞬間だけ、直前の処理段階・停止時間・
+//USB/60Hzタイマーの進行数・キーバッファ残数を出力する (通常時は出力なし)。
+//stage: 1=key_getKey実行中 2=screen_putc実行中 3=exec実行中 0=処理後 4=ループ先頭/スリープ
+//usb/tmrが停滞中も増えていればタイマーは生存しmainのみ停止、
+//ほとんど増えていなければCPU全体 (割込み込み) が止まっている
+volatile uint32_t diag_usb_ticks = 0;
+volatile uint32_t diag_timer_ticks = 0;
+static volatile uint32_t diag_stage = 4;
+
 int main() {
     //最初のirq_set_exclusive_handlerより前に実行する (SDKは現在のVTOR先へハンドラを書込むため)
     uint32_t *vsrc = (uint32_t *)scb_hw->vtor;
@@ -61,7 +71,23 @@ int main() {
 
         key_flg.insert = key_flg.bkinsert;
     }
+    uint64_t stall_prev = time_us_64();
+    uint64_t stall_boot = stall_prev;
     while (1) {
+        //停滞検出: 前回のループ先頭から20ms以上経過していたら診断出力 (起動後5秒は除外)
+        uint64_t stall_now = time_us_64();
+        if (stall_now - stall_boot > 5000000 && stall_now - stall_prev > 20000) {
+            diag_log("[STALL]");
+            diag_log_hex(" stage=", diag_stage);
+            diag_log_hex(" us=", (uint32_t)(stall_now - stall_prev));
+            diag_log_hex(" usb=", diag_usb_ticks);
+            diag_log_hex(" tmr=", diag_timer_ticks);
+            diag_log_hex(" hk=", diag_hook_ticks);
+            diag_log_hex(" hskip=", diag_hook_skip);
+            diag_log_hex(" kb=", (uint32_t)(uint8)*keybuf);
+        }
+        stall_prev = stall_now;
+        diag_stage = 4;
         if (_g.sleepflg) {
             _g.sleepflg = 0;
             //自動起動時は2秒待ってから、ESCが押されていなかったらプログラムを実行する
@@ -79,6 +105,7 @@ int main() {
         }
         screen_showCursor(1);
         IJB_random(1);
+        diag_stage = 1;
         int ch = key_getKey();
         if (ch <= 0) {
             continue;
@@ -90,6 +117,7 @@ int main() {
             continue;
         }
         _g.screen_insertmode = key_flg.insert;
+        diag_stage = 2;
         screen_putc(ch);
         if (ch == RETURN) {
             uint8* s = screen_gets();
@@ -106,7 +134,9 @@ int main() {
                     put_str("Too long\n"); // 1.2b45
                 } else {
                     linebuf[i] = 0; // いっぱいまで入れるとバグっていた 1.2b32
+                    diag_stage = 3;
                     exec(linebuf);
+                    diag_stage = 0;
                 }
             }
         }

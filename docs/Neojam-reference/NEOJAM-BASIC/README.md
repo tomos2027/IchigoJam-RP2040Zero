@@ -43,6 +43,9 @@ NEOJAM は単一プラットフォームのため、
 - `WS.MODE` / `WS.PUT` / `RGB` WS2812 NeoMatrix 対応
   (ピクセル格納モード 0-3・オフセット、8KB 専用バッファ、RGB332 関数)
 - `WS.SETUP` WS.LED の LED 数上限・オフセット・出力信号反転
+- `WS.BRIGHTNESS` (別名 `NEO.BRIGHTNESS`) WS2812 送信時の全体輝度
+  (0-255、255=等倍。プログラムの色指定を変更せず全ポートを一括減光、
+  消費電力も約比例で削減)
 - `WS.MATRIX` / `WS.XY` x,y 座標でマトリックス描画
   (8x8 / 5x5、ジグザグ配線・左右/上下反転、R,G,B 0-255)
 - `NEO.*` / `NEOSCROLL.*` Annex WiFi 互換の WS2812 ストリップ・

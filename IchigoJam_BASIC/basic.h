@@ -137,6 +137,10 @@ static uint8_t ws_matrix_buf[WS_BUFFER_BYTES]; // mode3専用バッファ (GRB 3
 static int ws_setup_leds = 0;   // WS.LEDのnの上限 (0=上限なし・既定、WS.SETUPで設定)
 static int ws_setup_invert = 0; // WS2812出力信号の反転 (1=完全反転・アイドルもHi。WS.LED 0 (内蔵GP16) 以外に適用)
 
+//WS.BRIGHTNESS 0-255 (送信時の全体輝度)。全ポートのWS.LED/NEO.*/NEOSCROLL.SHOWに
+//ws_out内で一括適用されるためプログラムの色指定を変更せずに減光できる (電力削減用)
+static int ws_out_bright = 255; // 255=等倍 (既定)、0=黒。送信時に (v*(b+1))>>8 で各チャンネルを乗算
+
 //WS.MATRIX/WS.XY用のマトリクス設定 (論理座標→ピクセル番号の変換に使用)
 //flags: bit0=ジグザグ配線 (行ごとに折り返し)、bit1=左右反転(flipX)、bit2=上下反転(flipY)
 #define WS_MATRIX_FLAG_ZIGZAG 1
@@ -152,6 +156,7 @@ static void ws_data_reset() {
     ws_data_offset = 0;
     ws_setup_leds = 0;
     ws_setup_invert = 0;
+    ws_out_bright = 255;
     ws_matrix_w = 8;
     ws_matrix_h = 8;
     ws_matrix_flags = WS_MATRIX_FLAG_ZIGZAG;
@@ -470,6 +475,7 @@ S_INLINE void command_ws_put(); // WS.PUT idx,R,G,B (専用バッファへ1px書
 S_INLINE void command_ws_matrix(); // WS.MATRIX w,h{,flags} (マトリクス寸法・配線設定)
 S_INLINE void command_ws_xy(); // WS.XY x,y,R,G,B (座標で1px書込み)
 S_INLINE void command_ws_setup(); // WS.SETUP n{,offset}{,invert} (WS.LEDのLED数上限・オフセット・信号反転)
+S_INLINE void command_ws_brightness(); // WS.BRIGHTNESS n (WS2812送信時の全体輝度 0-255、255=等倍)
 S_INLINE int func_rgb(); // RGB(r,g,b) 関数 (RGB332値を返す)
 S_INLINE int func_distance(); // DISTANCE(trig_out,echo_in) 関数 (HC-SR04超音波距離cm、応答なし=-1)
 // NEO.* / NEOSCROLL.* コマンド・関数 (ext_neo.hで定義、Annex WiFi互換のWS2812制御)
@@ -739,6 +745,8 @@ int basic_execute(char* commandline) {
 			case TOKEN_WS_MATRIX:	command_ws_matrix();						break; // WS.MATRIX w,h{,flags} (マトリクス寸法・配線設定)
 			case TOKEN_WS_XY:	command_ws_xy();							break; // WS.XY x,y,R,G,B (座標で1px書込み)
 			case TOKEN_WS_SETUP: command_ws_setup();						break; // WS.SETUP n{,offset}{,invert} (WS2812送信設定)
+			case TOKEN_WS_BRIGHTNESS:
+			case TOKEN_NEO_BRIGHTNESS: command_ws_brightness();				break; // WS.BRIGHTNESS / NEO.BRIGHTNESS n (全体輝度 0-255、別名)
 			case TOKEN_NEO_SETUP: command_neo_setup();						break; // NEO.SETUP port{,nb_led} (Annex互換WS2812)
 			case TOKEN_NEO_STRIP: command_neo_strip();						break; // NEO.STRIP s,e,R,G,B{,disable} / s,e,COLOR{,disable}
 			case TOKEN_NEO_PIXEL: command_neo_pixel();						break; // NEO.PIXEL pos,R,G,B{,disable} / pos,COLOR{,disable}
@@ -4133,6 +4141,23 @@ S_INLINE void command_ws_setup() {
 	ws_setup_leds = n;
 	ws_data_offset = offset;
 	ws_setup_invert = invert;
+}
+
+// WS.BRIGHTNESS n — WS2812送信時の全体輝度 (0-255、255=等倍)
+// 色データは変更せずws_outの送信直前に (v*(n+1))>>8 を各チャンネルへ乗算するため
+// プログラムの色指定を変更せずに減光できる (WS2812の電力はデューティ比にほぼ比例:
+// 128=約1/2・64=約1/4・32=約1/8)。WS.LED/NEO.*/NEOSCROLL.SHOWの全ポートに適用
+// (起動表示・エラー表示の内蔵LEDは対象外)
+S_INLINE void command_ws_brightness() {
+	int n = token_expression();
+	IJB_ERR_CHK();
+	token_end();
+	IJB_ERR_CHK();
+	if (n < 0 || n > 255) {
+		command_error(ERR_ILLEGAL_ARGUMENT);
+		return;
+	}
+	ws_out_bright = n;
 }
 
 // WS.PUT idx,R,G,B — 専用バッファ (mode3) のピクセルidxへ1px書込み (GRB順で格納)
