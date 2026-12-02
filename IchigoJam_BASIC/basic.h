@@ -4441,7 +4441,7 @@ static int ir_decode_nec_after_leader_low(int gpio, uint8_t* b0, uint8_t* b1, ui
     return 0;
 }
 
-//IR.IN port,[n] NEC赤外線受信コマンド
+//IR.IN port,[n] / IR.IN port,n NEC赤外線受信コマンド
 //エラーコード: 0=成功 1=ポート不正 2=リーダーLOW不一致/タイムアウト 3-6=デコードエラー
 S_INLINE void command_ir_in() {
     int port = token_expression();
@@ -4453,15 +4453,18 @@ S_INLINE void command_ir_in() {
         return;
     }
 
-    //第2引数は配列変数 [n]
-    Token_get(t);
-    if (t.code != TOKEN_ARRAY) {
-        command_error(ERR_SYNTAX_ERROR);
-        return;
+    //第2引数: 配列変数 [n] と配列番号 n の両方を受け付ける
+    //(GivetakeJam_P準拠の IR.IN 1,0 形式と IR.IN 1,[0] 形式の両対応)
+    Token t2; Token_get(t2);
+    int base;
+    if (t2.code == TOKEN_ARRAY) {
+        base = token_getArrayIndex();
+        IJB_ERR_CHK();
+    } else {
+        token_back();
+        base = token_expression();
+        IJB_ERR_CHK();
     }
-
-    int base = token_getArrayIndex();
-    IJB_ERR_CHK();
 
     token_end();
     IJB_ERR_CHK();
@@ -4497,17 +4500,29 @@ S_INLINE void command_ir_in() {
     uint8_t mode = (uint8_t)(*basic_getArrayPtr(base + 6));
     int err = 0;
 
-    //フェーズ1: 通常のシステム状態でリーダーLOW (~9ms) を待つ
+    //NECフレーム測定中はNTSC DMA (DMA_IRQ_1) 以外の割込み (60Hz表示タイマーの
+    //シャドウ構築 vram_to_tvram_all、1ms USBタイマーのtuh_task等) をマスクする。
+    //これらはビット幅 (LOW 560µs / HIGH 1690µs) に匹敵する時間割り込むことがあり、
+    //ビジーウェイトのパルス幅測定が膨らんでデコードエラーになるため
+    //(WS.LEDのPIO送信と同じNVICマスク方式)。
+    //DMA割込みは継続するためNTSC映像は維持される。表示シャドウ更新とUSBキー処理は
+    //最大1フレーム分 (~110ms) 停止するがIR受信中は問題ない (ウォッチドッグ8秒余裕あり)
+    uint32_t nvic_state = nvic_hw->iser;
+    nvic_hw->icer = ~(1u << DMA_IRQ_1);
+
+    //フェーズ1: リーダーLOW (~9ms) を待つ
     {
         int t_low = ir_measure_pulse_us(gpio, 0, 15000);
         if (t_low < 8000 || t_low > 12000) {
             err = 2;
         } else {
-            //フェーズ2: リーダーLOW検出後、割込みを有効のままNECフレームをデコードする
-            //NTSC映像を維持するため割込み禁止はしない。NECのマージンが広いため問題ない。
+            //フェーズ2: リーダーLOW検出後、NECフレームをデコードする
+            //(NTSC DMA割込みのみ許可。ハンドラ最大~125µs < NECマージンのため問題ない)
             err = ir_decode_nec_after_leader_low(gpio, &b0, &b1, &b2, &b3, &rpt, &mode);
         }
     }
+
+    nvic_hw->iser = nvic_state;//割込み構成を復元
 
     //結果をBASIC配列へ格納
     *basic_getArrayPtr(base + 0) = b0;

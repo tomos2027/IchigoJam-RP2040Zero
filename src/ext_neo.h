@@ -618,7 +618,10 @@ static void ns_draw_text(const char* text, const char* colors) {
     }
     uint16 c = (uint16)neo_pack555(r, g, b);
     int ci = 0;
-    for (const char* p = text; *p; p++) {
+    /* token_skipstr()は閉じクォートでNUL終端しないため、閉じクォートでも
+       停止する (さもないと閉じクォートと以降のトークンが描画される:
+       例: PRINT "ICHIGO","R" でICHIGOの後にクォートの縦3ドットが点灯) */
+    for (const char* p = text; *p && *p != '"'; p++) {
         if (*p == '\n') { // 改行: 行頭へ、フォント高さ+1で次行
             ns_curx = 0;
             ns_cury += oled_font_h[ns_font] + 1;
