@@ -622,13 +622,10 @@ static void ns_draw_text(const char* text, const char* colors) {
        停止する (さもないと閉じクォートと以降のトークンが描画される:
        例: PRINT "ICHIGO","R" でICHIGOの後にクォートの縦3ドットが点灯) */
     for (const char* p = text; *p && *p != '"'; p++) {
-        if (*p == '\n') { // 改行: 行頭へ、フォント高さ+1で次行
+        if (*p == '\n') { // 改行: 行頭へ (フォント高さ+1、IchigoJam 8x8フォントは8px)
             ns_curx = 0;
-            ns_cury += oled_font_h[ns_font] + 1;
+            ns_cury += (ns_font == 5) ? 8 : (oled_font_h[ns_font] + 1);
             continue;
-        }
-        if (*p < 0x20 || *p > 0x7E) {
-            continue; // 印字可能範囲外はスキップ
         }
         if (colors && colors[ci]) {
             int nc = ns_color_of(colors[ci]);
@@ -643,6 +640,28 @@ static void ns_draw_text(const char* text, const char* colors) {
             }
         }
         ci++;
+        if (ns_font == 5) {
+            // IchigoJam 8x8フォント (Fontp=ntsc_fontram: カナ・記号・PCG 0xE0-0xFFを
+            // 含む全256コード。1文字8x8、ビット0x80=左端、進幅8px、消灯は透明)
+            uint8_t code = (uint8_t)*p;
+            if (code < 0x20) {
+                continue; // 制御コードはスキップ
+            }
+            const uint8_t* g8 = Fontp + code * 8;
+            for (int row = 0; row < 8; row++) {
+                uint8_t bits = g8[row];
+                for (int col = 0; col < 8; col++) {
+                    if (bits & (0x80 >> col)) {
+                        ns_setpx(ns_curx + col, ns_cury + row, c);
+                    }
+                }
+            }
+            ns_curx += 8;
+            continue;
+        }
+        if (*p < 0x20 || *p > 0x7E) {
+            continue; // 印字可能範囲外はスキップ
+        }
         const OLED_Char* ch = &tbl[*p - 0x20];
         int left = ns_curx + ch->gx;
         int top = ns_cury + ch->gy;
@@ -854,11 +873,56 @@ S_INLINE void command_ns_textfont() {
     IJB_ERR_CHK();
     token_end();
     IJB_ERR_CHK();
-    if (n < 1 || n > OLED_FONT_COUNT) {
+    if (n < 1 || n > OLED_FONT_COUNT + 1) { // 6 = IchigoJam 8x8フォント
         command_error(ERR_ILLEGAL_ARGUMENT);
         return;
     }
     ns_font = n - 1;
+}
+
+//NEOSCROLL.CHR x,y,code{,color} — IchigoJam 8x8フォントで1文字をコード指定描画
+//code 0-255 (ASCII/カナ/記号/PCG 0xE0-0xFF)。color省略時は白 (RGB555)。
+//常にIchigoJamフォントを使用し、TEXT.FONTの選択状態は変更しない。描画のみ (SHOWで送信)
+S_INLINE void command_ns_chr() {
+    int x = token_expression();
+    IJB_ERR_CHK();
+    if (token_getCode() != TOKEN_COMMA) {
+        command_error(ERR_SYNTAX_ERROR);
+        return;
+    }
+    int y = token_expression();
+    IJB_ERR_CHK();
+    if (token_getCode() != TOKEN_COMMA) {
+        command_error(ERR_SYNTAX_ERROR);
+        return;
+    }
+    int code = token_expression();
+    IJB_ERR_CHK();
+    int color = neo_pack555(255, 255, 255); // color省略時は白
+    if (token_getCode() == TOKEN_COMMA) {
+        color = token_expression();
+        IJB_ERR_CHK();
+    } else {
+        token_back();
+    }
+    token_end();
+    IJB_ERR_CHK();
+    if (!ns_check_used()) {
+        return;
+    }
+    if (x < 0 || y < 0 || code < 0 || code > 255) {
+        command_error(ERR_ILLEGAL_ARGUMENT);
+        return;
+    }
+    const uint8_t* g8 = Fontp + code * 8;
+    for (int row = 0; row < 8; row++) {
+        uint8_t bits = g8[row];
+        for (int col = 0; col < 8; col++) {
+            if (bits & (0x80 >> col)) {
+                ns_setpx(x + col, y + row, color);
+            }
+        }
+    }
 }
 
 //NEOSCROLL.TEXT.BRIGHTNESS b — テキスト明るさ 0-255 (既定255)

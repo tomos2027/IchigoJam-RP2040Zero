@@ -497,6 +497,7 @@ S_INLINE void command_ns_delete(); // NEOSCROLL.DELETE
 S_INLINE void command_ns_fill(); // NEOSCROLL.FILL COLOR{,x,y,w,h}
 S_INLINE void command_ns_textpos(); // NEOSCROLL.TEXT.POS x,y
 S_INLINE void command_ns_textfont(); // NEOSCROLL.TEXT.FONT n
+S_INLINE void command_ns_chr(); // NEOSCROLL.CHR x,y,code{,color} (IchigoJam 8x8フォントで1文字描画)
 S_INLINE void command_ns_textbright(); // NEOSCROLL.TEXT.BRIGHTNESS b
 S_INLINE void command_ns_bright(); // NEOSCROLL.BRIGHTNESS b
 S_INLINE void command_ns_print(); // NEOSCROLL.PRINT "text"{,"colors"}
@@ -760,6 +761,7 @@ int basic_execute(char* commandline) {
 			case TOKEN_NS_FILL: command_ns_fill();							break; // NEOSCROLL.FILL COLOR{,x,y,w,h}
 			case TOKEN_NS_TEXTPOS: command_ns_textpos();					break; // NEOSCROLL.TEXT.POS x,y
 			case TOKEN_NS_TEXTFONT: command_ns_textfont();					break; // NEOSCROLL.TEXT.FONT n
+			case TOKEN_NS_CHR:	command_ns_chr();							break; // NEOSCROLL.CHR x,y,code{,color} (IchigoJam 8x8フォント)
 			case TOKEN_NS_TEXTBRIGHT: command_ns_textbright();				break; // NEOSCROLL.TEXT.BRIGHTNESS b
 			case TOKEN_NS_BRIGHT: command_ns_bright();						break; // NEOSCROLL.BRIGHTNESS b
 			case TOKEN_NS_PRINT: command_ns_print();						break; // NEOSCROLL.PRINT "text"{,"colors"}
