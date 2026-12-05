@@ -45,6 +45,12 @@ void set_i2c_bps() {
 }
 
 void i2c0_bps(int n) {
+    // 0または省略 (command_bpsがtoken_option1(0)で0を渡す) は既定の400kHz。
+    // 0をそのままi2c_set_baudrateへ渡すとゼロ除算/アサートになるため変換する。
+    // 負値も範囲外のため既定へ戻す。
+    if (n <= 0) {
+        n = 400;
+    }
     i2c_baudrate = n * 1000;
     set_i2c_bps();
 }

@@ -768,10 +768,11 @@ NEXT
 | `NEOSCROLL.SETUP dev,lines,port{,layout}{,w,h}{,flip}{,mw,mh}` | dev×mw × lines×mh pxの表示を設定 (合計2730px以内)。`layout` 0-5 (下表)、`w,h` はキャンバス寸法 (省略時=表示寸法)、`flip` 1=上下反転、`mw,mh` はモジュール寸法 (1-64px・縦横独立、省略時8x8) |
 | `NEOSCROLL.FILL COLOR{,x,y,w,h}` | キャンバス領域を塗潰し (省略時は全面) |
 | `NEOSCROLL.TEXT.POS x,y` | 描画カーソル (**左上原点・y下向き**。Annexは左下原点なので注意) |
-| `NEOSCROLL.TEXT.FONT n` | 内蔵フォント 1-5 (1=5x7プロポーショナル、既定1) |
+| `NEOSCROLL.TEXT.FONT n` | 内蔵フォント 1-6 (1=5x7プロポーショナル、既定1、6=IchigoJam 8x8フォント・全256コード対応) |
 | `NEOSCROLL.TEXT.BRIGHTNESS b` | テキスト明るさ 0-255 (既定255) |
 | `NEOSCROLL.BRIGHTNESS b` | 全体明るさ 0-255 (既定255=等倍、SHOW時に適用) |
-| `NEOSCROLL.PRINT "text"{,"colors"}` | カーソル位置へテキスト描画。`colors` は1文字1色の色記号 (Annex互換、下表) |
+| `NEOSCROLL.PRINT "text"{,"colors"}` | カーソル位置へテキスト描画。`colors` は1文字1色の色記号 (Annex互換、下表)。フォント6ではカナ等のコード#20-#FFも表示可 |
+| `NEOSCROLL.CHR x,y,code{,color}` | 座標(x,y)へ文字コードcode (0-255) の1文字を描画 (常にIchigoJam 8x8フォント、color省略時は白) |
 | `NEOSCROLL.SHOW x,y` | キャンバスの(x,y)を左上とする表示範囲をLEDへ転送 |
 | `NEOSCROLL.LIMITS x1{,x2}{,y1}{,y2}` | スクロール範囲 (窓オフセットの範囲。省略時は現状維持、SETUP時はキャンバス全域) |
 | `NEOSCROLL.SYNC` | スクロール位置を現在のMODEの始端へリセット |
@@ -781,7 +782,7 @@ NEXT
 | `NEOSCROLL.X()` / `NEOSCROLL.Y()` | 現在のスクロール位置 (関数) |
 | `NEOSCROLL.DELETE` | 状態をリセット (未使用へ戻す) |
 
-※SPRITESHEET/SPRITE (BMP読込み) は非対応、フォントは内蔵5種のみです。`NEOSCROLL.SCROLL`/`OSCILLATE` は待ち時間と共にBASICループから繰返し呼出してください (例: `WAIT 3` を挟んで1px/約30ms)。
+※SPRITESHEET/SPRITE (BMP読込み) は非対応、フォントは内蔵5種+IchigoJam 8x8 (`TEXT.FONT 6`) です。`NEOSCROLL.SCROLL`/`OSCILLATE` は待ち時間と共にBASICループから繰返し呼出してください (例: `WAIT 3` を挟んで1px/約30ms)。
 
 色記号 (Annex互換): `B`=青 `b`=紺 `C`=シアン `c`=濃シアン `G`=緑 `g`=濃緑 `K`=黒 `k`=濃灰 `M`=マゼンタ `m`=マルーン (暗赤に近い色) `R`=赤 `r`=暗赤 `Y`=黄 `y`=黄緑 `O`=オレンジ `o`=オリーブ `P`=紫 `p`=ピンク `W`=白 `w`=明灰 `S`=シルバー。文字列より短い/省略した部分は前回の色を引き継ぎます。実際の出力値 (RGB555換算後) は [docs/NEO_JA.md](docs/NEO_JA.md) の色表を参照。
 

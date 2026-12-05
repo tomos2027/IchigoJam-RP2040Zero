@@ -102,7 +102,8 @@ static inline void __not_in_flash_func(fill_samples)(uint16_t *dst, int n, uint1
    with_burst=true なら規格どおりブリーズウェイ8サンプル後に
    9周期のカラーバーストを置く (カラーモードとテストパターン1で使用)。
    バースト [2,1,2,3] は旧ドライバ (実機カラー実績あり) と同一。
-   908サンプル/ライン (227周期) なので全ラインで同じ位相になる */
+   909サンプル/ライン (227.25周期。ラインごとの位相進みは小さいため実用上
+   全ラインでほぼ同じ位相として扱える) */
 static void __not_in_flash_func(emit_head)(uint16_t *dst, bool with_burst)
 {
     fill_samples(dst, NTSCV_H_SYNC_SAMPLES, NTSCV_LEVEL_SYNC);
@@ -167,7 +168,7 @@ static void __not_in_flash_func(emit_serr_line)(uint16_t *lp)
 }
 
 #if NTSCV_LONG_SYNC_VSYNC
-/* ロング同期行: 元ドライバの垂直同期 (同期[0,840) + 黒[840,908))。
+/* ロング同期行: 元ドライバの垂直同期 (同期[0,840) + 黒[840,909))。
    S_Aプリセットでのみ使用。半ライン間隔のパルス列を持たない。 */
 static void __not_in_flash_func(emit_long_sync_line)(uint16_t *lp)
 {

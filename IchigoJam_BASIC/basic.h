@@ -279,6 +279,7 @@ char* pc;		// program counter
 char* pcbreak;	// break point
 char* lasttoken; // 取得したトークンの先頭 for token_back
 static uint8 stop_request; // STOPコマンドによる中断要求 (次の文の実行前にBreak)
+static bool cont_after_stop = false; // STOPによる中断か (CONTでpcbreak=STOPの次の文から再開。ESC/エラー中断は従来どおり行先頭から)
 
 #define TOKEN_CACHE // 212byte使う、40%高速化する
 
@@ -2134,10 +2135,23 @@ S_INLINE void command_stop() {
 	token_end();
 	IJB_ERR_CHK();
 	stop_request = 1;
+	if (pc >= list && pc < list + SIZE_RAM_LIST) {
+		cont_after_stop = true;//プログラム実行中のSTOP: CONTはpcbreak (STOPの次の文) から再開
+	}
 }
 
 S_INLINE void command_cont() {
 	token_end();
+	if (cont_after_stop) {
+		// STOPによる中断: 保存位置 (STOPの次の文) から再開する
+		// (行先頭へ戻すとSTOPを再実行してしまうため)
+		cont_after_stop = false;
+		if (pcbreak >= list && pcbreak < list + SIZE_RAM_LIST) {
+			pc = pcbreak;
+			return;
+		}
+		// 再開位置が無効なら従来動作へフォールバック
+	}
 	if (pc < list || pc >= list + 1026) {
 		pc = pcbreak;
 	}
@@ -2457,6 +2471,7 @@ S_INLINE void command_new() {
 	memclear4((uint8*)list, IJB_SIZEOF_LIST);
 	_g.listsize = 0;
 	pc = pcbreak = NULL;
+	cont_after_stop = false;
 }
 
 #ifdef IJB_DONT_LOOP
@@ -2785,6 +2800,7 @@ S_INLINE void command_run() {
 	_g.ngosubstack = 0;
 	_g.nforstack = 0;
 	stop_request = 0;
+	cont_after_stop = false;
 //	IJB_clt();
 	key_clearKey(); // 1.4b09 ?
 	if (_g.listsize) {
@@ -2796,6 +2812,7 @@ S_INLINE void command_run() {
 S_INLINE void command_end() {
 	token_end();
 	pc = pcbreak = NULL;
+	cont_after_stop = false;
 }
 void command_load(int command) {
 	int n = IJB_file();
@@ -4381,7 +4398,8 @@ static int ir_decode_nec_after_leader_low(int gpio, uint8_t* b0, uint8_t* b1, ui
     uint32_t data = 0;
 
     *rpt = 0;
-    *mode = 0;
+    // *mode はここで初期化しない (NEC拡張のリピートフレームで既存モードを保持する。
+    // 標準/拡張の確定は正常フレームのデコード完了時に行う)
 
     //リーダーLOW (~9ms) 検出後にここへ来る。リーダーHIGHを読む:
     //  通常フレーム -> 約4.5ms、リピートフレーム -> 約2.25ms
@@ -4539,8 +4557,9 @@ S_INLINE void command_ir_in() {
 //IR.OUT port,data[,repeat] / IR.OUT port,[n][,repeat] NEC赤外線送信コマンド
 //  数値形式: data の上位8bit=アドレス、下位8bit=コマンド。~addr/~cmd は自動生成。
 //            負数は下位16ビットとして扱う (例: #8001 → -32767 でもアドレス#80・コマンド#01)。
-//  配列形式: [n]〜[n+3] に IR.IN で受信した4バイト、[n+6] のモードを参照してそのまま再送。
-//            IR.IN 1,0 : IR.OUT 5,0 で受信コードを再送 (学習リモート化) できる。
+//  配列形式: [n]〜[n+3] に IR.IN で受信した4バイトを使用して再送
+//            (バイト順は b0^b1 が #FF かで標準NEC/拡張を自動判定するため [n+6] は不要)。
+//            IR.IN 1,0 : IR.OUT 5,[0] で受信コードを再送 (学習リモート化) できる。
 S_INLINE void command_ir_out() {
 	int port = token_expression();
 	IJB_ERR_CHK();

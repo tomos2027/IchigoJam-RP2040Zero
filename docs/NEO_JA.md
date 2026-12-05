@@ -43,7 +43,7 @@ COLOR = (R << 10) | (G << 5) | B     ※各成分 0〜31、COLOR全体で 0〜32
 
 - 8bit値からパック色へ変換するには `NEO.RGB(r,g,b)` を使います (各成分0-255、下位5bitに丸められます)。
 - パック色から8bitへ展開する場合は `5bit値 → (v << 3) | (v >> 2)` で行われます (31→255)。
-- 定数で直接指定する場合は `NEO.RGB(255,0,0)` = 1024 (赤)、`NEO.RGB(0,31,0)` = 992 (緑) のようになります。
+- 定数で直接指定する場合は `NEO.RGB(255,0,0)` = 31744 (赤)、`NEO.RGB(0,255,0)` = 992 (緑) のようになります。
 
 ### 1.3 gain / progress (1/256固定小数)
 
@@ -382,8 +382,8 @@ NEOSCROLL.CHR x,y,code{,color}
 
 ```bas
 NEOSCROLL.CHR 0,0,65        ' "A" を白で表示
-NEOSCROLL.CHR 8,0,0xE0      ' PCG文字 0xE0 を表示
-NEOSCROLL.CHR 16,0,0x80,NEO.RGB(0,255,0)  ' コード0x80を緑で表示
+NEOSCROLL.CHR 8,0,#E0       ' PCG文字 #E0 を表示
+NEOSCROLL.CHR 16,0,#80,NEO.RGB(0,255,0)  ' コード#80を緑で表示
 NEOSCROLL.SHOW 0,0
 ```
 

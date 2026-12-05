@@ -604,10 +604,32 @@ static int ns_color_of(char c) {
     }
 }
 
+//IchigoJam 8x8フォントの1グリフ描画 (Fontp=ntsc_fontram、PCG 0xE0-0xFF含む)
+//1文字8x8、ビット0x80=左端、消灯ピクセルは透明 (ns_setpxでキャンバス外は無視)
+static void ns_draw_ijglyph(int x, int y, int code, uint16 c) {
+    const uint8_t* g8 = Fontp + code * 8;
+    for (int row = 0; row < 8; row++) {
+        uint8_t bits = g8[row];
+        for (int col = 0; col < 8; col++) {
+            if (bits & (0x80 >> col)) {
+                ns_setpx(x + col, y + row, c);
+            }
+        }
+    }
+}
+
 //テキスト描画 (oled_fonts.hのビットマップグリフ、オフ画素は透明=キャンバスの色を保持)
 //グリフは列単位ビットマップ (data[col]、bit row、LSB=上)。u8g2のgx/gyオフセットを反映
 static void ns_draw_text(const char* text, const char* colors) {
-    const OLED_Char* tbl = oled_font_tables[ns_font];
+    // フォント6 (ns_font=5) はIchigoJam 8x8フォントのためOLEDテーブルを参照しない
+    // (OLED_FONT_COUNT=5のためns_font=5はテーブル範囲外になるため参照しない)
+    const OLED_Char* tbl = (ns_font == 5) ? 0 : oled_font_tables[ns_font];
+    // 色文字列は閉じクォートまで (token_skipstrはNUL終端しないため、閉じクォート以降の
+    // BASICソースを色記号として誤読するのを防ぐ。短い色列は既定色の引継ぎ)
+    int colors_len = 0;
+    if (colors) {
+        while (colors[colors_len] && colors[colors_len] != '"') colors_len++;
+    }
     int tb = ns_tbright;
     if (tb < 0) tb = 0;
     else if (tb > 255) tb = 255;
@@ -627,7 +649,7 @@ static void ns_draw_text(const char* text, const char* colors) {
             ns_cury += (ns_font == 5) ? 8 : (oled_font_h[ns_font] + 1);
             continue;
         }
-        if (colors && colors[ci]) {
+        if (colors && ci < colors_len && colors[ci]) {
             int nc = ns_color_of(colors[ci]);
             if (nc >= 0) {
                 ns_lastcolor = nc;
@@ -647,15 +669,7 @@ static void ns_draw_text(const char* text, const char* colors) {
             if (code < 0x20) {
                 continue; // 制御コードはスキップ
             }
-            const uint8_t* g8 = Fontp + code * 8;
-            for (int row = 0; row < 8; row++) {
-                uint8_t bits = g8[row];
-                for (int col = 0; col < 8; col++) {
-                    if (bits & (0x80 >> col)) {
-                        ns_setpx(ns_curx + col, ns_cury + row, c);
-                    }
-                }
-            }
+            ns_draw_ijglyph(ns_curx, ns_cury, code, c);
             ns_curx += 8;
             continue;
         }
@@ -914,15 +928,7 @@ S_INLINE void command_ns_chr() {
         command_error(ERR_ILLEGAL_ARGUMENT);
         return;
     }
-    const uint8_t* g8 = Fontp + code * 8;
-    for (int row = 0; row < 8; row++) {
-        uint8_t bits = g8[row];
-        for (int col = 0; col < 8; col++) {
-            if (bits & (0x80 >> col)) {
-                ns_setpx(x + col, y + row, color);
-            }
-        }
-    }
+    ns_draw_ijglyph(x, y, code, color);
 }
 
 //NEOSCROLL.TEXT.BRIGHTNESS b — テキスト明るさ 0-255 (既定255)
