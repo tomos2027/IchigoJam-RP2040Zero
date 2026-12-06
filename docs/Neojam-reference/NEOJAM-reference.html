@@ -159,8 +159,8 @@ a {
 <tr><td>~数 / チルダ</td><td>ビット反転（ビット演算）</td><td>?~A</td></tr>
 <tr><td>COS(数) / コサイン</td><td>指定された数を角度の度数としてコサインの値の256倍を返す</td><td>?COS(90)</td></tr>
 <tr><td>SIN(数) / サイン</td><td>指定された数を角度の度数としてサインの値の256倍を返す</td><td>?SIN(90)</td></tr>
-<tr><td>STOP / ストップ</td><td>プログラムを中断する（次の文の実行を止め"Break"と表示。CONTで中断した行から再開）</td><td>STOP</td></tr>
-<tr><td>CONT / コンティニュー</td><td>実行中の行や、中断した行を再度実行する</td><td>CONT</td></tr>
+<tr><td>STOP / ストップ</td><td>プログラムを中断する（次の文の実行を止め"Break"と表示。CONTで中断位置の次の文から再開）</td><td>STOP</td></tr>
+<tr><td>CONT / コンティニュー</td><td>STOPやBreak (ESCキー) で中断したプログラムを再開する（STOP中断は中断位置の次の文から、ESC中断はその行の先頭から）</td><td>CONT</td></tr>
 <tr><td>SOUND() / サウンド</td><td>音が再生中なら1、そうで無いとき0を返す</td><td>?SOUND()</td></tr>
 <tr><td>FREE() / フリー</td><td>プログラムの残りメモリ数を返す（プログラム領域は4096バイト）</td><td>?FREE()</td></tr>
 <tr><td>VER({数}) / バージョン</td><td>NEOJAM BASICのバージョン番号を返す（VER()=16130、VER(1)=8 (RP2040)）</td><td>?VER()</td></tr>

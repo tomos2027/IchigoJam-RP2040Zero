@@ -881,7 +881,7 @@ S_INLINE void command_ns_textpos() {
     ns_cury = y;
 }
 
-//NEOSCROLL.TEXT.FONT n — 内蔵フォント 1-5 (1=5x7プロポーショナル、既定1)
+//NEOSCROLL.TEXT.FONT n — 内蔵フォント 1-6 (1=5x7プロポーショナル、既定1、6=IchigoJam 8x8)
 S_INLINE void command_ns_textfont() {
     int n = token_expression();
     IJB_ERR_CHK();

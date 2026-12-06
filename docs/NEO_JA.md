@@ -174,6 +174,18 @@ NEO.REFRESH
 - 専用バッファ全体 (0〜nb_led-1) を `NEO.SETUP` のポートへ送信します。
 - `disable=1` 付きで書換した後の明示送信に使用します。
 
+### 2.7 NEO.BRIGHTNESS
+
+```
+NEO.BRIGHTNESS n
+```
+
+- **`WS.BRIGHTNESS` の別名です** (同じコマンド)。WS2812送信時の全体輝度を 0-255 で設定します (255=等倍、起動時の既定値)。
+- 色データ (バッファ) は変更せず、**送信直前に各色チャンネルへ `(値×(n+1))>>8` を乗算**します。プログラムの色指定を変えずに減光できます (WS2812の消費電力はデューティ比にほぼ比例: `128`=約1/2、`64`=約1/4、`32`=約1/8)。8x8パネルを複数枚つなぐ場合などの電源容量不足対策に、プログラム先頭へ1行追加するだけで電力を削減できます。
+- `WS.LED` / `NEO.*` (自動送信・`NEO.REFRESH`) / `NEOSCROLL.SHOW` の**全ポートの送信に適用**されます (起動表示・エラー表示の内蔵LEDは対象外)。
+- `NEOSCROLL.BRIGHTNESS` (§4.8) との乗算で重複適用されます。
+- 範囲外の n は Illegal argument エラーになります。
+
 ---
 
 ## 3. NEO.* 色関数
@@ -403,6 +415,7 @@ NEOSCROLL.BRIGHTNESS b
 
 - 表示全体の明るさ 0-255 (既定 **255=等倍**)。`NEOSCROLL.SHOW` の転送時に全画素へ適用されます。
 - 夜間の眩しさ軽減などに使用します (例: `NEOSCROLL.BRIGHTNESS 128` で半分の明るさ)。バッファの色自体は変わりません。
+- 全体輝度 `WS.BRIGHTNESS` / `NEO.BRIGHTNESS` (§2.7) と併用すると乗算で重複適用されます。
 
 ### 4.9 NEOSCROLL.PRINT
 
@@ -632,7 +645,8 @@ NEOSCROLL.Y()
 | `NEO.PIXEL` / `NEO.STRIP` の色記号文字列が未定義記号/空文字列 | Illegal argument |
 | `NEOSCROLL.SETUP` の寸法・layout・flip 等が範囲外、合計2730px超、キャンバス8192px超 | Illegal argument |
 | NEOSCROLL.SETUP 前に NEOSCROLL.* コマンドを実行 | Illegal argument |
-| `NEOSCROLL.TEXT.FONT` の n が 1-5 外 | Illegal argument |
+| `NEOSCROLL.TEXT.FONT` の n が 1-6 外 | Illegal argument |
+| `NEO.BRIGHTNESS` (`WS.BRIGHTNESS`) の n が 0-255 外 | Illegal argument |
 | `NEOSCROLL.BRIGHTNESS` / `TEXT.BRIGHTNESS` の b が 0-255 外 | Illegal argument |
 | `NEOSCROLL.MODE` の m が 0-3 外 | Illegal argument |
 | `NEOSCROLL.PRINT` の引数が文字列でない | Syntax error |
