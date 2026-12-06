@@ -1,5 +1,5 @@
 10 '=== Milkjam: WS2812 x8 on OUT5 (GP22) ===
-20 'WS.LED port,n : port 5 = OUT5 G=5 / n = 8 LEDs
+20 'WS.LED port,n : port 5 = OUT7 G=7 / n = 8 LEDs
 30 'color data: [i*3]=G [i*3+1]=R [i*3+2]=B (GRB)
 40 CLV
 G=11
