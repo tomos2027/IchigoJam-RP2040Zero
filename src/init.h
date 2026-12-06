@@ -3,7 +3,7 @@
 #include "all_includes.h"
 
 //Waveshare RP2040-Zero (RP2040)
-// NTSC駆動 (既定: 525ライン/157.5MHz/60.0716Hz、VREG 1.20Vオーバークロック)
+// NTSC駆動 (既定: 525ライン/157.5MHz/60.0057Hz、VREG 1.20Vオーバークロック)
 // プリセット切替 (-DNTSCV_SIG_PRESET) により元ドライバ系信号にもできる
 //IchigoJam
 #define FONT_SIZE 8

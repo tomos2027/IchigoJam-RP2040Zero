@@ -151,7 +151,7 @@ extern "C" {
    なるが、DMAはチャンク (2ライン=3636バイト=4の倍数) 単位で整合し、
    M0+の非整列32bitストアも許容されるため動作する。 */
 #define NTSCV_SAMPLES_PER_LINE 909      /* 909サンプル = 9999サイクル = 63.4857us/line */
-#define NTSCV_CHUNK_LINES 2             /* 1DMA転送=2走査線 (再arm期限127µs) */
+#define NTSCV_CHUNK_LINES 2             /* 1DMA転送=2走査線 (各チャネルの再arm期限は4チャンク先=508µs) */
 #define NTSCV_CHUNK_SAMPLES (NTSCV_CHUNK_LINES * NTSCV_SAMPLES_PER_LINE) /* 1818 */
 
 /* ロング同期用 (元ドライバのvsync): 同期[0,840) + 黒[840,909) */
@@ -207,7 +207,7 @@ extern "C" {
 /* IJTEXTモードのVRAM書式 */
 #define NTSCV_IJ_COLS 32
 #define NTSCV_IJ_ROWS 24
-#define NTSCV_IJ_LINES_PER_ROW 9  /* 8ラインフォントを9走査線に引き伸ばし */
+#define NTSCV_IJ_LINES_PER_ROW 9  /* 8ラインフォント+行間1ライン (9ライン目は背景のみ) */
 #define NTSCV_IJ_CHAR_SAMPLES 21 /* 1文字のサンプル幅 (単色VIDEO1: 32×21 = 672) */
 #define NTSCV_IJ_ATTR_INVERT 0x80
 #define NTSCV_IJ_ATTR_CURSOR 0x40
@@ -286,8 +286,8 @@ void ntscv_palette_set(uint16_t idx, uint8_t b, uint8_t r, uint8_t g);
 /* 既定パレット (0-7: RGB、8-15: 半輝度RGB、16-255: 白、256: 黒) を設定する */
 void ntscv_palette_default(void);
 
-/* テストパターン選択: 0=通常、1=SMPTEカラーバー、2=グリッド。
-   有効映像域を置き換える (パレット240-246はパターン1が使用する)。 */
+/* テストパターン選択: 0=通常、1=SMPTEカラーバー、2=グリッド、3=IJ経路診断。
+   有効映像域を置き換える (パターン1の7色はntscv_palette_calcで都度計算する)。 */
 void ntscv_test_pattern(int p);
 
 /* 診断用: 現在の走査ライン (0..524、フレーム内ライン番号) */
@@ -320,7 +320,7 @@ void ntscv_render_boot_init(void);
    ntscv_render_boot_init と ntscv_palette_set (色0-15変更時) から呼ばれる */
 void ntscv_render_palette_changed(void);
 
-/* 2走査線分 (1816サンプル) のチャンクを組み立てる。
+/* 2走査線分 (1818サンプル) のチャンクを組み立てる。
    first_line: チャンク先頭のライン番号 (0..524、チャンク列は+2ずつmod 525で巡回。
    525が奇数のためフレーム境界チャンク (524, 0) は折返し合成し、偶奇パリティは
    フレームごとに反転する)。
