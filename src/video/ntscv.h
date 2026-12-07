@@ -207,7 +207,7 @@ extern "C" {
 /* IJTEXTモードのVRAM書式 */
 #define NTSCV_IJ_COLS 32
 #define NTSCV_IJ_ROWS 24
-#define NTSCV_IJ_LINES_PER_ROW 9  /* 8ラインフォント+行間1ライン (9ライン目は背景のみ) */
+#define NTSCV_IJ_LINES_PER_ROW 9  /* 8ラインフォント+最下段複製 (9ライン目=8ライン目。カーソルは8ライン内) */
 #define NTSCV_IJ_CHAR_SAMPLES 21 /* 1文字のサンプル幅 (単色VIDEO1: 32×21 = 672) */
 #define NTSCV_IJ_ATTR_INVERT 0x80
 #define NTSCV_IJ_ATTR_CURSOR 0x40
