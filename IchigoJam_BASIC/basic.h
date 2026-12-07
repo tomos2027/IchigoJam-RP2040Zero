@@ -510,6 +510,11 @@ S_INLINE void command_pca9685_setup(); // PCA9685.SETUP address (I2Cアドレス
 S_INLINE void command_pca9685_setfreq(); // PCA9685.SETFREQ freq (PWM周波数 24-1526Hz)
 S_INLINE void command_pca9685_pwm(); // PCA9685.PWM pin,value (pin 0-15、value 0-4095)
 void pca9685_reset(void); // PCA9685アドレスを既定へ戻しSETUP必須状態へ (ext_pca9685.h)
+S_INLINE void command_hc595_setup(); // HC595.SETUP data,clock,latch{,bits} (74HC595シフトレジスタ)
+S_INLINE void command_hc595_out(); // HC595.OUT value (全出力一括更新、bit0=QA)
+S_INLINE void command_hc595_pin(); // HC595.PIN n,value (出力nだけ0/1更新)
+S_INLINE void command_hc595_clear(); // HC595.CLEAR (全出力消灯)
+void hc595_reset(void); // 既定ピン・8bit・全消灯へ戻す (ext_hc595.h)
 S_INLINE void command_ns_scroll(int oscillate); // NEOSCROLL.SCROLL/OSCILLATE (コマンド形式)
 S_INLINE int func_ns_scroll(int oscillate); // NEOSCROLL.SCROLL/OSCILLATE (関数形式: 周期完了で1)
 S_INLINE int func_ns_x(); // NEOSCROLL.X() → 現在のスクロールX位置
@@ -556,6 +561,7 @@ static void basic_clearVars() {
 	memclear((uint8*)var2, (IJB_SIZEOF_ARRAY_MAX - IJB_SIZEOF_ARRAY) * 2); // 拡張配列変数 [102]-[357] もクリア (4K版)
 	ws_data_reset(); // WS.MODE (モード0/オフセット0) と専用バッファもクリア (WS2812 NeoMatrix)
 	pca9685_reset(); // PCA9685アドレスを既定 (#40) へ戻しSETUP必須状態へ
+	hc595_reset(); // HC595を既定ピン・8bit・全消灯へ戻す
 }
 S_INLINE void basic_init() {
 	basic_clearVars();
@@ -773,6 +779,10 @@ int basic_execute(char* commandline) {
 			case TOKEN_PCA9685_SETUP: command_pca9685_setup();				break; // PCA9685.SETUP address (I2C 16ch PWM)
 			case TOKEN_PCA9685_SETFREQ: command_pca9685_setfreq();			break; // PCA9685.SETFREQ freq
 			case TOKEN_PCA9685_PWM: command_pca9685_pwm();					break; // PCA9685.PWM pin,value
+			case TOKEN_HC595_SETUP: command_hc595_setup();					break; // HC595.SETUP data,clock,latch{,bits}
+			case TOKEN_HC595_OUT:	command_hc595_out();						break; // HC595.OUT value
+			case TOKEN_HC595_PIN:	command_hc595_pin();						break; // HC595.PIN n,value
+			case TOKEN_HC595_CLEAR:	command_hc595_clear();					break; // HC595.CLEAR
 			case TOKEN_NSCROLL_SCROLL: command_ns_scroll(0);				break; // NEOSCROLL.SCROLL (コマンド兼関数)
 			case TOKEN_NSCROLL_OSCILLATE: command_ns_scroll(1);				break; // NEOSCROLL.OSCILLATE (コマンド兼関数)
 			default:

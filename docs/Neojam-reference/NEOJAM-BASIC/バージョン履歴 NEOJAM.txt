@@ -128,3 +128,13 @@
   - PCA9685.SETFREQ の再始動前に発振器安定待ち (500µs) を追加
   - ドキュメント/コメント更新 (NEO.RGBの定数例、CHR例の16進表記 #、
     フォント1-6/CHR追記、NTSC仕様の1818サンプル等、IR配列の説明)
+
+・HC595.SETUP/OUT/PIN/CLEAR を追加 (74HC595シフトレジスタ制御。
+  3本の信号線で8/16出力を追加。既定ピン SER=GP9 (OUT2)/
+  SRCLK=GP12 (OUT5)/RCLK=GP13 (OUT6)、HC595.SETUP 9,12,13{,bits}。
+  bits は8または16 (2段接続)、省略時現状維持。既定ピンのままなら
+  SETUPなしでOUT使用可。HC595.PIN n,v は出力nだけを0/1更新
+  (シャドウレジスタで他ビット保持)、HC595.CLEAR で全消灯。
+  MSBファースト送信、bit0=QA。CLV/起動時は既定ピン・8bit・全消灯へ戻る。
+  docs/HC595_JA.md 新規、MANUAL 7.13節・リファレンスHTML・README追記、
+  examples/hc595_demo.bas 新規)

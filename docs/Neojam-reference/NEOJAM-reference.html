@@ -228,6 +228,10 @@ a {
 <tr><td>PCA9685.SETUP 数1 / ピー・シー・エー・キュウハチゴ・セットアップ</td><td>I2C接続のPCA9685 (16チャンネルPWMドライバ) を初期化する（数1=I2Cアドレス 7bit 0x40-0x7F、既定0x40。スリープ解除+自動インクリメント+トーテンポール出力に設定。範囲外はIllegal argument。CLVで未実行状態に戻る）</td><td>PCA9685.SETUP #40</td></tr>
 <tr><td>PCA9685.SETFREQ 数1 / ピー・シー・エー・キュウハチゴ・セット・エフ・レック</td><td>PWM周波数を設定する（数1=24-1526Hz。サーボは50。スリープ→プリスケール設定→復帰で即時反映。SETUP未実行はIllegal argument）</td><td>PCA9685.SETFREQ 50</td></tr>
 <tr><td>PCA9685.PWM 数1,数2 / ピー・シー・エー・キュウハチゴ・ピー・ダブリュー・エム</td><td>チャンネル数1 (0-15) に12bitデューティ数2 (0-4095、範囲外はクランプ) を設定する（0=消灯、4095=ほぼ全開。サーボは50Hz設定で value≈パルス幅(ms)÷20×4096。SETUP未実行はIllegal argument。I2C転送の失敗は無視）</td><td>PCA9685.PWM 0,307</td></tr>
+<tr><td>HC595.SETUP 数1,数2,数3{,数4} / エイチ・シー・ゴ・キュウ・ゴ・セットアップ</td><td>74HC595シフトレジスタの接続ピンとビット数を設定する（数1=SERデータ、数2=SRCLKシフトクロック、数3=RCLKラッチの各GP番号0-29、既定はGP9/GP12/GP13。数4=ビット数8または16 (16=2段接続)、省略時は現状維持。既定ピンのままならSETUPなしでHC595.OUT使用可。CLV/起動時は既定ピン・8bit・全消灯へ戻る）</td><td>HC595.SETUP 9,12,13</td></tr>
+<tr><td>HC595.OUT 数1 / エイチ・シー・ゴ・キュウ・ゴ・アウト</td><td>74HC595の全出力を一括更新する（数1の bit0=QA ... bit7=QH、16bit時は bit8-15=2段目。MSBファースト送信、最後にラッチ。負の数は下位16bitのパターンとして扱う）</td><td>HC595.OUT #FF</td></tr>
+<tr><td>HC595.PIN 数1,数2 / エイチ・シー・ゴ・キュウ・ゴ・ピン</td><td>出力数1 (0-ビット数-1) だけを0/1 (数2) に更新する（他の出力は保持。範囲外のnや0/1以外の値はIllegal argument）</td><td>HC595.PIN 2,1</td></tr>
+<tr><td>HC595.CLEAR / エイチ・シー・ゴ・キュウ・ゴ・クリア</td><td>74HC595の全出力を0にする（CLV実行時と起動時も全消灯・既定ピン・8bitに戻る）</td><td>HC595.CLEAR</td></tr>
 
 <tr class="sec"><th colspan="3">NEOJAM拡張 — SDカード (FAT32、スロット200-299)</th></tr>
 <tr><td>SDON / エス・ディー・オン</td><td>SDカードを初期化してFAT32をマウントする → SD ready (FAT32, 1000kHz)（読み取りエラー時は100kHz）。以後 SAVE/LOAD/LRUN/FILES の200-299がSDカードになる。SDと共用のピン (IN3/IN4/OUT1/OUT3/OUT4 = GP6/7/8/10/11) の I/O命令 (IN/OUT/PWM/WS.LED/IR.IN/IR.OUT) はブロックされる</td><td>SDON</td></tr>

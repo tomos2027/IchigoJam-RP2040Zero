@@ -71,6 +71,8 @@
 #include "ext_neo.h"
 // PCA9685 (I2C 16ch PWM/サーボドライバ) — basic.h後・i2c.h後
 #include "ext_pca9685.h"
+// HC595 (74HC595シフトレジスタ) — basic.h後
+#include "ext_hc595.h"
 #include "usr.h"
 #include "init.h"
 

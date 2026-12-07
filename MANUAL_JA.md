@@ -841,6 +841,35 @@ PCA9685.PWM <pin>,<value>    ' チャンネルpin (0-15) に12bitデューティ
 60 GOTO 30
 ```
 
+### 7.13 HC595 (74HC595シフトレジスタ)
+
+> **詳細なリファレンスは [docs/HC595_JA.md](docs/HC595_JA.md) を参照してください** (配線・2段接続・使用例)。
+
+3本の信号線で8ビットの出力を追加できるシフトレジスタ **74HC595** を制御します。
+OUTポートが足りない場合のLED制御などに使えます (既定: SER=GP9、SRCLK=GP12、RCLK=GP13)。
+
+```
+HC595.SETUP d,c,l{,bits}  ' 接続ピンとビット数を設定 (bits 8/16、省略可)
+HC595.OUT value           ' 全出力を一括更新 (bit0=QA ... bit7=QH)
+HC595.PIN n,value         ' 出力nだけを0/1に更新 (他のビットは保持)
+HC595.CLEAR               ' 全出力を0にする
+```
+
+- `HC595.OUT` は **SETUPなしですぐ使えます** (既定ピン・8bit)
+- 74HC595の **OE→GND、SRCLR→VCC** に接続してください
+- `bits=16` でQH'経由の2段接続 (16出力) にも対応
+
+```bas
+10 HC595.CLEAR
+20 HC595.OUT 1            ' QAだけ点灯
+30 WAIT 30
+40 FOR I=0 TO 7
+50   HC595.OUT 1<<I:WAIT 6
+60 NEXT
+70 HC595.OUT #FF:WAIT 30
+80 HC595.CLEAR
+```
+
 ## 8. トラブルシューティング
 
 | 症状 | 原因と対処 |
