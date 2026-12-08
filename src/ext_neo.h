@@ -40,6 +40,20 @@ static void neo_put_px(int pos, int r, int g, int b) {
     p[2] = (uint8_t)neo_clamp8(b);
 }
 
+//専用バッファの画素[a]..[b]を逆順に並べ替える (NEO.ROTATEの3反転法用)
+static void neo_reverse_px(int a, int b) {
+    while (a < b) {
+        uint8_t* p = ws_matrix_buf + (size_t)a * 3;
+        uint8_t* q = ws_matrix_buf + (size_t)b * 3;
+        uint8_t t;
+        t = p[0]; p[0] = q[0]; q[0] = t;
+        t = p[1]; p[1] = q[1]; q[1] = t;
+        t = p[2]; p[2] = q[2]; q[2] = t;
+        a++;
+        b--;
+    }
+}
+
 //NEO.REFRESH — 専用バッファをNEO.SETUPのポート/LED数で送信
 static void neo_refresh() {
     ws_data_mode = WS_MODE_BUFFER;
@@ -301,17 +315,12 @@ S_INLINE void command_neo_rotate(int right) {
     if (right) {
         n = (len - n) % len; // n%len==0のときは0のまま (無回転なのにlen回転する最悪ケースを防ぐ)
     }
-    for (int i = 0; i < n; i++) { // 左へ1ステップ×n
-        uint8_t tmp[3];
-        uint8_t* p = ws_matrix_buf + (size_t)s * 3;
-        tmp[0] = p[0]; tmp[1] = p[1]; tmp[2] = p[2];
-        for (int k = 0; k < len - 1; k++) {
-            p[k * 3] = p[(k + 1) * 3];
-            p[k * 3 + 1] = p[(k + 1) * 3 + 1];
-            p[k * 3 + 2] = p[(k + 1) * 3 + 2];
-        }
-        uint8_t* q = ws_matrix_buf + (size_t)e * 3;
-        q[0] = tmp[0]; q[1] = tmp[1]; q[2] = tmp[2];
+    if (n > 0) {
+        // 3反転によるO(len)回転 (従来の1ステップ×n = O(n×len)から変更)。
+        // 全体反転 → [s..s+n-1]反転 → [s+n..e]反転 で左へn回転と等価。
+        neo_reverse_px(s, e);
+        neo_reverse_px(s, s + n - 1);
+        neo_reverse_px(s + n, e);
     }
     if (!disable) {
         neo_refresh();

@@ -953,31 +953,37 @@ static uint8 token_getChar() {
 	}
 }
 
-// キーワード先頭文字の存在マスク (bit0='A')。token_get() 初回時にTOKENSから生成する
-// (トークン追加時も自動追従し、J/Q/X/Y/Zなど不在の初字は表照合を省略できる)。
-static uint32 tok_mask_cmd = 0;  // 全エントリ用
-static uint32 tok_mask_expr = 0; // 式用 (先頭N_TOKEN_EXPRESSIONエントリ)
-static uint8 tok_mask_built = 0;
+// 先頭文字バケット: 同じ初字の候補を元の表順で連結し、照合候補を絞り込む。
+// (変長トークン表のランダムアクセス用にオフセット表も持つ。token_get()初回に生成。
+//  トークン追加時も自動追従し、J/Q/X/Y/Zなど候補のない文字は即変数へ進める)
+static uint16 tok_off[N_TOKEN];        // 各エントリのTOKENS内オフセット
+static uint8 tok_bucket_head[256];     // 各先頭文字の最初の候補索引 (0xFF=不在)
+static uint8 tok_bucket_next[N_TOKEN]; // 同じ初字の次の候補索引 (0xFF=終端)
+static uint8 tok_bucket_last[256];     // 構築用: 各初字の現在の末尾索引
+static uint8 tok_buckets_built = 0;
 
-static void token_build_first_masks(void) {
+static void token_build_buckets(void) {
 	const uint8* p = TOKENS;
-	uint32 mc = 0;
-	uint32 me = 0;
-	for (int i = 0; i < N_TOKEN; i++) {
+	uint16 off = 0;
+	int i;
+	for (i = 0; i < 256; i++) {
+		tok_bucket_head[i] = 0xFF;
+		tok_bucket_last[i] = 0xFF;
+	}
+	for (i = 0; i < N_TOKEN; i++) {
 		uint8 len = *p;
+		tok_off[i] = off;
 		uint8 c0 = p[1];
-		if (c0 >= 'A' && c0 <= 'Z') {
-			uint32 bit = 1u << (c0 - 'A');
-			mc |= bit;
-			if (i < N_TOKEN_EXPRESSION) {
-				me |= bit;
-			}
+		if (tok_bucket_head[c0] == 0xFF) {
+			tok_bucket_head[c0] = (uint8)i;
+		} else {
+			tok_bucket_next[tok_bucket_last[c0]] = (uint8)i;
 		}
+		tok_bucket_last[c0] = (uint8)i;
+		off += len;
 		p += len;
 	}
-	tok_mask_cmd = mc;
-	tok_mask_expr = me;
-	tok_mask_built = 1;
+	tok_buckets_built = 1;
 }
 /* // 1.1b12 で導入、1.2b52 で廃止
 S_INLINE uint8 token_getCharWithSpace() { // 60byte増
@@ -1086,47 +1092,39 @@ static Token token_get()
 		if (_g.tokenmode) {
 			max = N_TOKEN_EXPRESSION; // 1.2b64
 		}
-		const uint8* ptoken = TOKENS;
+		// 先頭文字バケットで候補を絞り込む (同じ初字だけを元の表順で照合)。
+		// J/Q/X/Y/Zなど候補のない文字は即座に変数/拡張コマンド処理へ進む。
+		// 式モードでは索引が昇順のため、式外エントリ (索引≥N_TOKEN_EXPRESSION) 以降は不要。
+		if (tok_buckets_built == 0) {
+			token_build_buckets();
+		}
 		uint8 c2 = 0;
-		// 先頭文字がキーワード表に存在しない (J/Q/X/Y/Z等) 場合は、
-		// 全候補の照合を省略して、直後の変数/拡張コマンド処理へ進む
-		// (マスクはTOKENSから初回に生成するため、トークン追加時の保守は不要)
-		if (tok_mask_built == 0) {
-			token_build_first_masks();
-		}
-		uint8 tok_scan = 1;
-		if (c >= 'A' && c <= 'Z') {
-			uint32 m = _g.tokenmode ? tok_mask_expr : tok_mask_cmd;
-			tok_scan = (uint8)((m >> (c - 'A')) & 1);
-		}
-		if (tok_scan) {
-			for (int i = 0; i < max; i++) {
-				uint8 len = *ptoken;
-				// 先頭文字が一致しない候補は、入力文字を読まずにスキップする
-				if (ptoken[1] == c) {
-					int hit = 1;
-					for (int j = 1; j < len; j++) {
-						// 高速化のためにinline展開(token_getCharの一部)
-						for (;;) {
-							c2 = *pc;
-							pc++;
-							if (c2 != ' ') {
-								break;
-							}
-						}
-						if (basic_toupper(c2) != ptoken[j]) {
-							hit = 0;
-							break;
-						}
-					}
-					if (hit) {
-						Token_code = i + N_TOKEN_OFFSET;
-						goto RET;
+		for (uint8 idx = tok_bucket_head[c]; idx != 0xFF; idx = tok_bucket_next[idx]) {
+			if (_g.tokenmode && idx >= max) {
+				break;
+			}
+			const uint8* ptoken = TOKENS + tok_off[idx];
+			uint8 len = *ptoken;
+			int hit = 1;
+			for (int j = 1; j < len; j++) {
+				// 高速化のためにinline展開(token_getCharの一部)
+				for (;;) {
+					c2 = *pc;
+					pc++;
+					if (c2 != ' ') {
+						break;
 					}
 				}
-				ptoken += len;
-				pc = lasttoken;
+				if (basic_toupper(c2) != ptoken[j]) {
+					hit = 0;
+					break;
+				}
 			}
+			if (hit) {
+				Token_code = idx + N_TOKEN_OFFSET;
+				goto RET;
+			}
+			pc = lasttoken;
 		}
 		// var
 //		pc = lasttoken;
