@@ -125,7 +125,8 @@ static void ws_pio_configure(uint8 pin, bool invert) {
     ws2812_program_init(ws_pio, ws_pio_sm, ws_pio_offset, pin, 800000.0f, false);
     gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_12MA);//5Vストリップ向けに信号マージンを確保
     gpio_set_slew_rate(pin, GPIO_SLEW_RATE_FAST);
-    sleep_us(WS_RESET_US); //リセット信号 (WS2812B-2020世代のTreset>280µsにマージン)
+    busy_wait_us_32(WS_RESET_US); //リセット信号 (WS2812B-2020世代のTreset>280µsにマージン)。
+    //割込みマスク中なのでalarm/WFEに依存しないbusy waitを使う (sleep_usのalarm生成を回避)
 }
 
 static void ws_pio_release(uint8 pin, bool invert) {

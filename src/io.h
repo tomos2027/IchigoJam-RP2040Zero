@@ -40,15 +40,13 @@ static void led_builtin_color(uint32_t grb);
 //https://rikei-tawamure.com/entry/2021/02/08/213335#PWM%E7%94%A8%E3%82%AB%E3%82%A6%E3%83%B3%E3%82%BF PWMの計算方法は左記参照
 #define PWM_CLKDIV_MHZ() (clock_get_hz(clk_sys) / (1000.0f * 1000.0f))
 
+//分周比を16分固定小数 (int+frac4) で設定する (浮動小数点演算を避ける)
+static inline void pwm_set_clkdiv16(uint slice, uint32_t div16) {
+    pwm_set_clkdiv_int_frac4(slice, div16 >> 4, div16 & 0xF);
+}
+
 //各PWMスライスが高速(48MHz)モードかを記憶する。クロック変更後(io_reconfig_pwm)の再設定用
 static uint8 pwm_slice_fast_mode[8] = {0};
-
-static inline float pwm_clkdiv_for_48mhz(void) {
-    // sysclk を 48MHz で割り、RP2040 clkdiv の分解能 1/16 以下に切り捨てる
-    uint32_t sys_hz = clock_get_hz(clk_sys);
-    uint32_t div16 = (sys_hz * 16) / 48000000;
-    return (float)div16 / 16.0f;
-}
 
 void sound_reconfig();//sound.hで定義 (io.hより後ろにincludeされるため前方宣言)
 void led_builtin(bool on);//ext_ws.hで定義 (基板内蔵WS2812=GP16を起動/エラー表示に使う、LEDコマンドはGP2)
@@ -82,7 +80,8 @@ void IJB_pwm(int port, int plen, int len) {
         if (plen > period) plen = period; // level=wrap+1 で常時HIGH(100%)も許容
         wrap = (uint16_t)(period - 1);
         level = (uint16_t)plen;
-        pwm_set_clkdiv(slice_num, pwm_clkdiv_for_48mhz());
+        // 48MHz相当: sysclk×16/48e6 を切り捨てた16分固定小数 (従来と同じ値)
+        pwm_set_clkdiv16(slice_num, clock_get_hz(clk_sys) / 3000000);
         pwm_slice_fast_mode[slice_num] = 1;
     } else {
         // 通常モード: 0.01msec 単位 (1MHz カウンタ)
@@ -94,7 +93,8 @@ void IJB_pwm(int port, int plen, int len) {
         int l = plen * 10;
         if (l > wrap + 1) l = wrap + 1;   // 100% デューティまで
         level = (uint16_t)l;
-        pwm_set_clkdiv(slice_num, PWM_CLKDIV_MHZ());
+        // 1MHzカウンタ: sysclk/1e6 (=157.5 → 157+8/16、誤差なし)
+        pwm_set_clkdiv16(slice_num, clock_get_hz(clk_sys) / 62500);
         pwm_slice_fast_mode[slice_num] = 0;
     }
 
@@ -105,11 +105,12 @@ void IJB_pwm(int port, int plen, int len) {
 
 //クロックを変更したときに、PWM出力中のOUTポートとサウンドの分周比を再設定する
 void io_reconfig_pwm() {
-    float div_slow = PWM_CLKDIV_MHZ();
-    float div_fast = pwm_clkdiv_for_48mhz();
+    uint32_t sys_hz = clock_get_hz(clk_sys);
+    uint32_t div_slow = sys_hz / 62500;   // 1MHzカウンタ
+    uint32_t div_fast = sys_hz / 3000000; // 48MHz相当 (従来どおり切り捨て)
     for (int i = 0; i < 6; i++) {//OUT1-6
         uint slice = pwm_gpio_to_slice_num(out_pins[i]);
-        pwm_set_clkdiv(slice, pwm_slice_fast_mode[slice] ? div_fast : div_slow);
+        pwm_set_clkdiv16(slice, pwm_slice_fast_mode[slice] ? div_fast : div_slow);
     }
     sound_reconfig();
 }
@@ -384,7 +385,7 @@ static int ir_nec_tx(int port, uint32_t frame /*LSBファースト: addr,~addr,c
 	//キャリア設定 (PWM高速モードと同一: 38kHz 50%、ON/OFFはレベルで制御)
 	gpio_set_function(pin, GPIO_FUNC_PWM);
 	uint slice_num = pwm_gpio_to_slice_num(pin);
-	pwm_set_clkdiv(slice_num, pwm_clkdiv_for_48mhz());
+	pwm_set_clkdiv16(slice_num, clock_get_hz(clk_sys) / 3000000);
 	pwm_set_wrap(slice_num, IR_TX_CARRIER_WRAP);
 	pwm_set_gpio_level(pin, 0);       // 最初はLOW (IR LED OFF)
 	pwm_set_enabled(slice_num, true); // キャリアを常時稼働させておく

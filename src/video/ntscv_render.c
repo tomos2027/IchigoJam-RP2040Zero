@@ -282,9 +282,9 @@ static void __not_in_flash_func(render_ij)(uint16_t *w, int l)
   文字位置 i の開始位相 = (21i)%4 = i%4)。
   文字ドット = 属性の前景色、背景ドット = 属性の背景色 (生パレット値)。*/
 
-/* [前景/背景][色][開始位相][サンプル0..20] (+1パディングで先頭4バイト整列)。
-   [0]=文字用 (生レベル)、[1]=背景用 (生レベル)。 */
-static uint16_t ij_color_run[2][16][4][22] __attribute__((aligned(4)));
+/* [色][開始位相][サンプル0..20] (+1パディングで先頭4バイト整列)。
+   文字/背景とも同じ生レベル列を共有する (fg/bgポインタの色選択のみで区別)。 */
+static uint16_t ij_color_run[16][4][22] __attribute__((aligned(4)));
 
 /* 1色分の描画表を更新する (割込み禁止区間を短く保つため色ごとに呼ぶ) */
 static void __not_in_flash_func(build_ij_color_run)(int c)
@@ -296,8 +296,7 @@ static void __not_in_flash_func(build_ij_color_run)(int c)
     s[3] = (uint16_t)(ntscv_palette[c][1] >> 16);
     for (int po = 0; po < 4; po++) {
         for (int k = 0; k < NTSCV_IJ_COLOR_CHAR_SAMPLES; k++) {
-            ij_color_run[0][c][po][k] = s[(po + k) & 3]; /* 文字 (生レベル) */
-            ij_color_run[1][c][po][k] = s[(po + k) & 3]; /* 背景 (生レベル) */
+            ij_color_run[c][po][k] = s[(po + k) & 3]; /* 生レベル */
         }
     }
 }
@@ -326,8 +325,8 @@ static void __not_in_flash_func(render_ij_color)(uint16_t *w, int l)
         uint8_t a = attr[i];
         int pi = i & 3; /* 文字位置の開始位相 (21≡1 mod 4) */
         /* 文字ドット = 前景色 (暗位相持ち上げ)、背景ドット = 背景色 (生) */
-        const uint16_t *fg = ij_color_run[0][a & 15][pi];
-        const uint16_t *bg = ij_color_run[1][(a >> 4) & 15][pi];
+        const uint16_t *fg = ij_color_run[a & 15][pi];
+        const uint16_t *bg = ij_color_run[(a >> 4) & 15][pi];
         uint8_t bits = ntscv_font[code[i] * 8 + fontline];
         /* カーソルセル: 単色モードと同じXORマスクで反転する
            (文字ドットと背景ドットの役割が入れ替わり、反転ブロックになる)。
@@ -420,7 +419,9 @@ static void __not_in_flash_func(render_color_graph)(uint16_t *w, int l)
     const uint8_t *gline = ntscv_vram_graph + l * NTSCV_GRAPH_COLS;
     uint32_t *w32 = (uint32_t *)w;
     /* 非整列行 (909サンプル/行の奇数ライン) でもM0+のHardFaultを避けるため
-       ドットごとに整列を確認し、非整列時は16bit×2で書く */
+       16bit×2で書く。整列は1ドット=8バイトの書込みで変化しないため、
+       ライン先頭で1回だけ判定する */
+    int aligned = (((uintptr_t)w32 & 2) == 0);
     for (int i = 0; i < NTSCV_COLOR_COLS; i++) {
         uint8_t bits = ntscv_font[code[i] * 8 + fline];
         const uint32_t *fg = ntscv_palette[attr[i] & 15];
@@ -428,7 +429,7 @@ static void __not_in_flash_func(render_color_graph)(uint16_t *w, int l)
         for (int j = 0; j < 4; j++) {
             uint32_t a = (bits & 0x80) ? fg[0] : ntscv_palette[gp[j * 2]][0];
             uint32_t b = (bits & 0x40) ? fg[1] : ntscv_palette[gp[j * 2 + 1]][1];
-            if (((uintptr_t)w32 & 2) == 0) {
+            if (aligned) {
                 *w32++ = a;
                 *w32++ = b;
             } else {

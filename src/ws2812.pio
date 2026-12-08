@@ -44,8 +44,17 @@ static inline void ws2812_program_init(PIO pio, uint sm, uint offset, uint pin, 
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
 
     int cycles_per_bit = ws2812_T1 + ws2812_T2 + ws2812_T3;
-    float div = clock_get_hz(clk_sys) / (freq * cycles_per_bit);
-    sm_config_set_clkdiv(&c, div);
+    // clkdiv = clock_hz / (freq × cycles_per_bit) を 16.8 固定小数で計算する
+    // (浮動小数点演算を回避。157.5MHz / 8MHz = 19.6875 = 19 + 176/256)
+    uint32_t base = (uint32_t)freq * cycles_per_bit;
+    uint32_t div_int = clock_get_hz(clk_sys) / base;
+    uint32_t rem = clock_get_hz(clk_sys) - div_int * base;
+    uint32_t frac8 = (rem * 256) / base;
+    if (frac8 > 255) { // 保険 (通常は発生しない)
+        div_int++;
+        frac8 = 0;
+    }
+    sm_config_set_clkdiv_int_frac8(&c, div_int, (uint8_t)frac8);
 
     pio_sm_init(pio, sm, offset, &c);
     pio_sm_set_enabled(pio, sm, true);

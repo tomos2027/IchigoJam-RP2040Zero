@@ -109,9 +109,10 @@ void psg_emu_set_period(int ch, uint16_t period) {
         // これをしないと、より高い音(短いperiod)へ切り替えた瞬間に
         // 旧位相が新periodを超えて不要なトグル(出力反転)が起き、
         // ノート切替ごとに「プツ」というクリックが出る。
-        int32_t c = (int32_t)((int64_t)psg_ch[ch].counter * period / old);
+        // counter < old ≤ 65535 が不変のため32bit乗算で収まる (M0+の64bit演算を回避)
+        uint32_t c = (uint32_t)psg_ch[ch].counter * (uint32_t)period / (uint32_t)old;
         if (c >= period) c = period - 1;
-        psg_ch[ch].counter = c;
+        psg_ch[ch].counter = (int32_t)c;
     }
     psg_ch_period[ch] = period;
     psg_regs[ch * 2] = period & 0xFF;         // fine (12bitミラー)
@@ -255,6 +256,9 @@ int8_t __not_in_flash_func(psg_emu_tick)(void) {
 
     // --- ミキサー (双極性: 各ch ±音量、トーンは小数エッジ補間) ---
     uint8_t mixer = psg_regs[7];
+    if (mixer == 0x3F) {
+        return 0; // 全チャンネル無効: 出力は常に0 (位相更新は上で実行済み)
+    }
     int8_t mixed = 0;
 
     for (int i = 0; i < 3; i++) {

@@ -187,6 +187,10 @@ uint strlen8(const char* s) {
 		len++;
 		n = -n;
 	}
+	if (n < 10) { // 1桁は除算なしで出力 (頻出ケース)
+		put_chr(n + '0');
+		return len + 1;
+	}
 	uint v = 0;
 	for (uint d = 10000; d > 0; d /= 10) {
 		//uint c = (uint)n / d;
@@ -613,7 +617,8 @@ int basic_execute(char* commandline) {
 	for (;;) {
 		if (pc == NULL)
 			break;
-		token_getChar();
+		while (*pc == ' ') // token_getCharと同等の空白スキップ (戻り値は未使用)
+			pc++;
 		if (*pc == ':') {
 			pc++;
 			continue;
@@ -947,6 +952,33 @@ static uint8 token_getChar() {
 		pc++;
 	}
 }
+
+// キーワード先頭文字の存在マスク (bit0='A')。token_get() 初回時にTOKENSから生成する
+// (トークン追加時も自動追従し、J/Q/X/Y/Zなど不在の初字は表照合を省略できる)。
+static uint32 tok_mask_cmd = 0;  // 全エントリ用
+static uint32 tok_mask_expr = 0; // 式用 (先頭N_TOKEN_EXPRESSIONエントリ)
+static uint8 tok_mask_built = 0;
+
+static void token_build_first_masks(void) {
+	const uint8* p = TOKENS;
+	uint32 mc = 0;
+	uint32 me = 0;
+	for (int i = 0; i < N_TOKEN; i++) {
+		uint8 len = *p;
+		uint8 c0 = p[1];
+		if (c0 >= 'A' && c0 <= 'Z') {
+			uint32 bit = 1u << (c0 - 'A');
+			mc |= bit;
+			if (i < N_TOKEN_EXPRESSION) {
+				me |= bit;
+			}
+		}
+		p += len;
+	}
+	tok_mask_cmd = mc;
+	tok_mask_expr = me;
+	tok_mask_built = 1;
+}
 /* // 1.1b12 で導入、1.2b52 で廃止
 S_INLINE uint8 token_getCharWithSpace() { // 60byte増
 	uint8 c = *pc;
@@ -1056,37 +1088,45 @@ static Token token_get()
 		}
 		const uint8* ptoken = TOKENS;
 		uint8 c2 = 0;
-		for (int i = 0; i < max; i++) {
-			uint8 len = *ptoken;
-			int hit = 1;
-			for (int j = 1; j < len; j++) {
-				// 高速化のためにinline展開(token_getCharの一部)
-				for (;;) {
-					c2 = *pc;
-					pc++;
-					if (c2 != ' ') {
-						break;
+		// 先頭文字がキーワード表に存在しない (J/Q/X/Y/Z等) 場合は、
+		// 全候補の照合を省略して、直後の変数/拡張コマンド処理へ進む
+		// (マスクはTOKENSから初回に生成するため、トークン追加時の保守は不要)
+		if (tok_mask_built == 0) {
+			token_build_first_masks();
+		}
+		uint8 tok_scan = 1;
+		if (c >= 'A' && c <= 'Z') {
+			uint32 m = _g.tokenmode ? tok_mask_expr : tok_mask_cmd;
+			tok_scan = (uint8)((m >> (c - 'A')) & 1);
+		}
+		if (tok_scan) {
+			for (int i = 0; i < max; i++) {
+				uint8 len = *ptoken;
+				// 先頭文字が一致しない候補は、入力文字を読まずにスキップする
+				if (ptoken[1] == c) {
+					int hit = 1;
+					for (int j = 1; j < len; j++) {
+						// 高速化のためにinline展開(token_getCharの一部)
+						for (;;) {
+							c2 = *pc;
+							pc++;
+							if (c2 != ' ') {
+								break;
+							}
+						}
+						if (basic_toupper(c2) != ptoken[j]) {
+							hit = 0;
+							break;
+						}
+					}
+					if (hit) {
+						Token_code = i + N_TOKEN_OFFSET;
+						goto RET;
 					}
 				}
-				if (basic_toupper(c2) != ptoken[j]) {
-					hit = 0;
-					break;
-				}
-
-//				if (token_getChar() != c) { // 1.2b52 戻してみる?
-//				if (token_getCharWithSpace() != c) { // 1.1b12 (hexとの混同防ぐために空白で切っていた)
-//					hit = 0;
-//					break;
-//				}
-//				pc++;
+				ptoken += len;
+				pc = lasttoken;
 			}
-			if (hit) {
-				Token_code = i + N_TOKEN_OFFSET;
-//				Token_return(token);
-				goto RET;
-			}
-			ptoken += len;
-			pc = lasttoken;
 		}
 		// var
 //		pc = lasttoken;

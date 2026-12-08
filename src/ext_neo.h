@@ -40,17 +40,6 @@ static void neo_put_px(int pos, int r, int g, int b) {
     p[2] = (uint8_t)neo_clamp8(b);
 }
 
-static void neo_copy_px(int dst, int src) {
-    uint8_t* d = ws_matrix_buf + (size_t)dst * 3;
-    const uint8_t* s = ws_matrix_buf + (size_t)src * 3;
-    d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
-}
-
-static void neo_zero_px(int pos) {
-    uint8_t* p = ws_matrix_buf + (size_t)pos * 3;
-    p[0] = p[1] = p[2] = 0;
-}
-
 //NEO.REFRESH — 専用バッファをNEO.SETUPのポート/LED数で送信
 static void neo_refresh() {
     ws_data_mode = WS_MODE_BUFFER;
@@ -310,7 +299,7 @@ S_INLINE void command_neo_rotate(int right) {
     int len = e - s + 1;
     n %= len;
     if (right) {
-        n = len - n;
+        n = (len - n) % len; // n%len==0のときは0のまま (無回転なのにlen回転する最悪ケースを防ぐ)
     }
     for (int i = 0; i < n; i++) { // 左へ1ステップ×n
         uint8_t tmp[3];
@@ -360,26 +349,17 @@ S_INLINE void command_neo_shift(int right) {
         return;
     }
     int len = e - s + 1;
+    uint8_t* base = ws_matrix_buf + (size_t)s * 3;
     if (n == 0) {
         // 変化なし
     } else if (n >= len) { // 全部黒
-        for (int i = s; i <= e; i++) {
-            neo_zero_px(i);
-        }
+        memset(base, 0, (size_t)len * 3);
     } else if (!right) { // LEFT: 前方向へコピー、末尾n個を黒
-        for (int i = 0; i < len - n; i++) {
-            neo_copy_px(s + i, s + i + n);
-        }
-        for (int i = len - n; i < len; i++) {
-            neo_zero_px(s + i);
-        }
+        memmove(base, base + (size_t)n * 3, (size_t)(len - n) * 3);
+        memset(base + (size_t)(len - n) * 3, 0, (size_t)n * 3);
     } else { // RIGHT: 後方向へコピー、先頭n個を黒
-        for (int i = len - 1; i >= n; i--) {
-            neo_copy_px(s + i, s + i - n);
-        }
-        for (int i = 0; i < n; i++) {
-            neo_zero_px(s + i);
-        }
+        memmove(base + (size_t)n * 3, base, (size_t)(len - n) * 3);
+        memset(base, 0, (size_t)n * 3);
     }
     if (!disable) {
         neo_refresh();
@@ -782,7 +762,7 @@ S_INLINE void command_ns_setup() {
     ns_mh = mh;
     ns_cw = w;
     ns_ch = h;
-    memset(ns_canvas, 0, sizeof ns_canvas);
+    memset(ns_canvas, 0, (size_t)ns_cw * ns_ch); // 使用する領域だけクリア (範囲外は黒扱い)
     ns_bright = 255;
     ns_tbright = 255;
     ns_font = 0;
@@ -804,8 +784,7 @@ S_INLINE void command_ns_setup() {
 S_INLINE void command_ns_delete() {
     token_end();
     IJB_ERR_CHK();
-    ns_used = 0;
-    memset(ns_canvas, 0, sizeof ns_canvas);
+    ns_used = 0; // キャンバス内容は次のSETUP時にクリアされるため、ここでは触らない
     ns_port = 7;
     ns_dw = ns_dh = ns_cw = ns_ch = 8;
     ns_mw = ns_mh = 8;
