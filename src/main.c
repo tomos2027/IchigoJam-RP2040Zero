@@ -50,7 +50,8 @@ static uint32_t ram_vtable[64] __attribute__((aligned(256)));
 //ほとんど増えていなければCPU全体 (割込み込み) が止まっている
 volatile uint32_t diag_usb_ticks = 0;
 volatile uint32_t diag_timer_ticks = 0;
-static volatile uint32_t diag_stage = 4;
+volatile uint32_t diag_stage = 4; //init.hのtimer()から停滞観測するため非static
+volatile uint64_t diag_main_us = 0; //mainループ最終更新時刻 (timer()の[M60]停滞観測用)
 
 int main() {
     //最初のirq_set_exclusive_handlerより前に実行する (SDKは現在のVTOR先へハンドラを書込むため)
@@ -110,6 +111,7 @@ int main() {
             diag_log_hex(" cxy=", (uint32_t)((uint8_t)_g.cursorx | ((uint8_t)_g.cursory << 8)));
         }
         stall_prev = stall_now;
+        diag_main_us = stall_now; //timer()の[M60]停滞観測用
         diag_stage = 4;
         if (_g.sleepflg) {
             _g.sleepflg = 0;

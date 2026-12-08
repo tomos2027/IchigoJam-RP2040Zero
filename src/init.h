@@ -28,6 +28,8 @@ static uint32_t ntsc_diag_frames = 0;//診断用: 破壊を検知した時のフ
 //タイマーだけが動き続けているか (mainのみ止まっているか) を判別する)
 extern volatile uint32_t diag_usb_ticks;
 extern volatile uint32_t diag_timer_ticks;
+extern volatile uint32_t diag_stage; //main.cの診断: 直前の処理段階 (1=key_getKey 2=screen_putc 3=exec 0=処理後 4=ループ先頭)
+extern volatile uint64_t diag_main_us; //main.cの診断: mainループ最終更新時刻 (time_us_64)
 //フィールド境界フック (表示反映) の診断カウンタ (実体はinit.h内)
 //ticks=呼出回数、skip=シャドウ未準備でスキップした回数
 volatile uint32_t diag_hook_ticks = 0;
@@ -216,6 +218,25 @@ bool timer(repeating_timer_t* rt) {
     }
     tm_prev = now;
     merge_prev = mev;
+    //mainループ停滞のリアルタイム観測: mainが1秒以上動いていなければ毎秒[M60]を出力する。
+    //main.cの[STALL]は停滞が解けてmainがループ先頭に戻るまで出力できないため、
+    //割込み側 (本ISR) から停滞中の状態をリアルタイムで通知する。
+    //mainが復帰したら連続秒数カウンタをリセットする
+    if (diag_main_us) {
+        uint64_t mgap = now - diag_main_us;
+        static uint32_t m60_rep = 0;
+        if (mgap > 1000000u) {
+            uint32_t sec = (uint32_t)(mgap / 1000000u);
+            if (sec > m60_rep) {
+                m60_rep = sec;
+                diag_log("[M60]");
+                diag_log_hex(" stage=", diag_stage);
+                diag_log_hex(" us=", (uint32_t)mgap);
+            }
+        } else {
+            m60_rep = 0;
+        }
+    }
     watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
     psg_tick();
     set_tone();
