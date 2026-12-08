@@ -10,7 +10,19 @@ STATIC void exec(char* s) {
     _g.screen_insertmode = 1;
     _g.key_flg_esc = 0;
     screen_showCursor(0);
+    //停滞診断: exec (コマンド実行) が1秒以上かかったら時間とコマンド名を出力する
+    //(LIST等のページ待ち合計の可視化。1秒未満は通常のため無出力)
+    uint64_t ex_t0 = time_us_64();
     int res = basic_execute(s);
+    uint32_t ex_el = (uint32_t)(time_us_64() - ex_t0);
+    if (ex_el >= 1000000) {
+        diag_log_hex("[EXECLONG] ms=", ex_el / 1000);
+        diag_log(" cmd='");
+        for (int i = 0; i < 8 && s[i]; i++) {
+            uart_putc_raw(uart0, s[i]);
+        }
+        diag_log("'");
+    }
     if (_g.cursory == -1)
         _g.cursory = 0;
     if (res == BASIC_RESULT_EXECUTE && !noresmode) {// stop, exec, edit, err
@@ -85,6 +97,17 @@ int main() {
             diag_log_hex(" hk=", diag_hook_ticks);
             diag_log_hex(" hskip=", diag_hook_skip);
             diag_log_hex(" kb=", (uint32_t)(uint8)*keybuf);
+            diag_log_hex(" mrg=", (uint32_t)(uint16_t)ntscv_debug_events());
+            //停滞時に実行対象だった入力行の先頭 (どのコマンド/処理で止まったか特定)
+            diag_log(" ln='");
+            for (int i = 0; i < 8 && linebuf[i]; i++) {
+                uart_putc_raw(uart0, linebuf[i]);
+            }
+            diag_log("'");
+            //uartmode: &3=シリアル出力ビット、&8=画面表示オフビット
+            //(画面表示オフが立つと put_chr はシリアルにのみ出力し画面が静止したように見える)
+            diag_log_hex(" um=", _g.uartmode_txd);
+            diag_log_hex(" cxy=", (uint32_t)((uint8_t)_g.cursorx | ((uint8_t)_g.cursory << 8)));
         }
         stall_prev = stall_now;
         diag_stage = 4;

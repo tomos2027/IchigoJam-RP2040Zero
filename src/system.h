@@ -118,9 +118,26 @@ static int IJB_wait(int n, int active) {
             }
         } else {
             uint64 start = time_us_64();
+            //停滞診断: LIST等のページ待ちはexec実行中のためmainループの[STALL]検出対象外。
+            //本関数が1秒以上継続したら1秒ごとに1回、経過時間をシリアル出力する
+            //(LISTの23行毎40フレーム待ちが多数連続すると数十秒になる挙動を可視化。
+            // 正常なWAIT命令は1秒未満が通常のため無出力。この出力があれば「LIST自体が
+            // 長い」、無いのに固まるなら「別の箇所で停止」が判別できる)
+            uint32 wreported = 0;
             while (time_us_64() - start < n * 16666) { //16666 ≒ 1000000 / 60
                 if (stopExecute())
                     return 1;
+                //active==2: キー入力があれば待ちを打ち切る (LISTのページ送り互換)。
+                //keybufは割込み (USB HID/UART受信) とmainの両方から更新されるが、
+                //ここでは空判定の読み取りのみで破壊的な競合は起きない。
+                //打ち切っても入力文字はkeybufに残るため、LIST後にまとめて表示される
+                if (active == 2 && *keybuf)
+                    return 1;
+                uint32 el = (uint32)(time_us_64() - start);
+                if (el - wreported * 1000000u >= 1000000u) {
+                    wreported++;
+                    diag_log_hex("[LWAIT] us=", el);
+                }
             }
         }
         return 0;

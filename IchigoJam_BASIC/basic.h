@@ -2599,7 +2599,9 @@ S_INLINE void command_list() {
 //			len = (len >> 5) + 1; // 容量、変化なし、自動で最適化していると思われる
 			cnt += len;
 			if (cnt >= SCREEN_H - 1) { // 1.2.1 -2 -> -1
-				IJB_wait(40, 1);
+				//ページ待ち: 本家の40フレーム(666ms)はLIST全体で数十秒になるため8フレーム(133ms)に短縮。
+				//active=2でキー入力があれば即座に送り、ESCで全体中断もできる
+				IJB_wait(8, 2);
 				cnt = len;
 //				if (stopExecute()) {
 //					return;
@@ -2665,7 +2667,7 @@ int command_list_next() {
 //			len = (len >> 5) + 1; // 容量、変化なし、自動で最適化していると思われる
 			cnt += len;
 			if (cnt >= SCREEN_H - 1) { // 1.2.1 -2 -> -1
-				IJB_wait(40, 1);
+				IJB_wait(8, 2);
 				bk_index_list = index;
 				bk_cnt_list = len;
 				bk_max_list = max;
