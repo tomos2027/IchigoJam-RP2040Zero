@@ -134,10 +134,19 @@ static void __not_in_flash_func(core1_flash_wait_ready)(void) {
     uint8_t tx[2] = {0x05, 0x00};
     uint8_t rx[2];
     uint32_t guard = 0;
+    // 消去/書込の規格最大時間は数百ms級。異常 (ステータス読取がゴミ0xFF等) で
+    // ビジーが解けない場合、反復上限 (1M回) 到達まで約10-30秒かかり、
+    // その間 core0 は割込みマスク中で TV表示が固まるため、時間でも上限を切る。
+    // (timerawlの減算は71分ラップ境界で1回だけ誤差が出るが実用上問題ない)
+    uint32_t start = timer_hw->timerawl;
     do {
         core1_watchdog_feed();
         flash_do_cmd(tx, rx, 2);
         flash_core1_status_last = rx[1]; // 診断: 最終ステータス値 (core0のタイムアウト表示用)
+        if ((uint32_t)(timer_hw->timerawl - start) > 3000000u) { // 3秒
+            flash_core1_abort = 1;
+            break;
+        }
         if (++guard > 1000000u) { // 異常: ビジーが解けない (ゴミ値等) はアボートしてcore0へ完了を報告
             flash_core1_abort = 1;
             break;
