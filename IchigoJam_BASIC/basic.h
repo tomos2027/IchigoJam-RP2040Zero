@@ -963,9 +963,14 @@ static uint8 tok_bucket_last[256];     // 構築用: 各初字の現在の末尾
 static uint8 tok_buckets_built = 0;
 
 static void token_build_buckets(void) {
-	const uint8* p = TOKENS;
+	const uint8_t* p = TOKENS;
 	uint16 off = 0;
 	int i;
+	// nextの初期値は必ず0xFF (終端)。未初期化だと0のままになり
+	// 検索失敗時にトークン0へ戻る無限ループが発生する
+	for (i = 0; i < N_TOKEN; i++) {
+		tok_bucket_next[i] = 0xFF;
+	}
 	for (i = 0; i < 256; i++) {
 		tok_bucket_head[i] = 0xFF;
 		tok_bucket_last[i] = 0xFF;

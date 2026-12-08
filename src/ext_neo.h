@@ -316,11 +316,11 @@ S_INLINE void command_neo_rotate(int right) {
         n = (len - n) % len; // n%len==0のときは0のまま (無回転なのにlen回転する最悪ケースを防ぐ)
     }
     if (n > 0) {
-        // 3反転によるO(len)回転 (従来の1ステップ×n = O(n×len)から変更)。
-        // 全体反転 → [s..s+n-1]反転 → [s+n..e]反転 で左へn回転と等価。
-        neo_reverse_px(s, e);
+        // 3反転によるO(len)左回転 (従来の1ステップ×n = O(n×len)から変更)。
+        // 先頭n個反転 → 残り反転 → 全体反転 で左へn回転と等価。
         neo_reverse_px(s, s + n - 1);
         neo_reverse_px(s + n, e);
+        neo_reverse_px(s, e);
     }
     if (!disable) {
         neo_refresh();
@@ -771,7 +771,8 @@ S_INLINE void command_ns_setup() {
     ns_mh = mh;
     ns_cw = w;
     ns_ch = h;
-    memset(ns_canvas, 0, (size_t)ns_cw * ns_ch); // 使用する領域だけクリア (範囲外は黒扱い)
+    // ns_canvas は uint16_t[] なので、消すのはピクセル数×2バイト
+    memset(ns_canvas, 0, (size_t)ns_cw * ns_ch * sizeof(ns_canvas[0])); // 使用する領域だけクリア (範囲外は黒扱い)
     ns_bright = 255;
     ns_tbright = 255;
     ns_font = 0;
