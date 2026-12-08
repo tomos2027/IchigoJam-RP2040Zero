@@ -131,6 +131,34 @@ void vram_to_tvram_all(bool visible_cursor) {
 //ため呼べず、ループでコピーする (sound.h:60のnoinline教訓に従いRAM配置を保証)
 static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(void) {
     diag_hook_ticks++;
+    //RAM常駐停滞観測 [DH]: 本IRQ (DMA) はXIP非依存 (ベクタ表・コード・データともRAM配置)
+    //で約508µs毎に呼ばれる。mainループ (diag_main_us) が2秒以上更新されていない場合は
+    //main/timer ISRがXIP (フラッシュ実行) ストール等で止まっていることを意味する。
+    //diag_log (フラッシュ上の文字列を参照) はストール中に出力できないためRAM配置の
+    //ram_diagで出力する。本IRQが動いている限り (画面合成が生きている限り) 観測できる。
+    //mainが復帰したら連続秒数カウンタをリセットする。正常時は無出力
+    {
+        static uint32_t dh_rep = 0;
+        if (diag_main_us) {
+            uint32_t mgap = timer_hw->timerawl - (uint32_t)diag_main_us;
+            if (mgap > 2000000u) {
+                uint32_t sec = mgap / 1000000u;
+                if (sec > dh_rep) {
+                    dh_rep = sec;
+                    ram_diag_clear();
+                    ram_diag_addc('[');
+                    ram_diag_addc('D'); ram_diag_addc('H'); ram_diag_addc(']');
+                    ram_diag_addc(' ');
+                    ram_diag_addhex((uint32_t)diag_stage);
+                    ram_diag_addc(' ');
+                    ram_diag_addhex(mgap);
+                    ram_diag_send();
+                }
+            } else {
+                dh_rep = 0;
+            }
+        }
+    }
     if (tvram_shadow_ready) {
         //TVRAM/tvram_shadowはaligned(4)。サイズ=WIDTH_XMAX*WIDTH_Y*2+1 (4321B)
         //のためワードコピー+末尾バイト
@@ -222,6 +250,10 @@ bool timer(repeating_timer_t* rt) {
     //main.cの[STALL]は停滞が解けてmainがループ先頭に戻るまで出力できないため、
     //割込み側 (本ISR) から停滞中の状態をリアルタイムで通知する。
     //mainが復帰したら連続秒数カウンタをリセットする
+    //出力はRAM常駐のram_diagを使用: XIP (フラッシュ実行) がストールしている間は
+    //diag_log (フラッシュ上の文字列を参照) がフェッチ待ちでブロックし出力できない。
+    //ram_diag (RAM配置) ならXIPストール中でも出力でき、停滞の根本原因 (XIPストール)
+    //の観測が可能になる。正常時 (mgap<1秒) は無出力
     if (diag_main_us) {
         uint64_t mgap = now - diag_main_us;
         static uint32_t m60_rep = 0;
@@ -229,9 +261,15 @@ bool timer(repeating_timer_t* rt) {
             uint32_t sec = (uint32_t)(mgap / 1000000u);
             if (sec > m60_rep) {
                 m60_rep = sec;
-                diag_log("[M60]");
-                diag_log_hex(" stage=", diag_stage);
-                diag_log_hex(" us=", (uint32_t)mgap);
+                ram_diag_clear();
+                ram_diag_addc('[');
+                ram_diag_addc('M'); ram_diag_addc('6'); ram_diag_addc('0');
+                ram_diag_addc(']');
+                ram_diag_addc(' ');
+                ram_diag_addhex((uint32_t)diag_stage);
+                ram_diag_addc(' ');
+                ram_diag_addhex((uint32_t)mgap);
+                ram_diag_send();
             }
         } else {
             m60_rep = 0;
