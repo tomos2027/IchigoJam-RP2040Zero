@@ -65,7 +65,13 @@ static volatile uint8_t tvram_shadow_ready = 0;
 //追いつかずhook_skipが増加→画面ブレイクの原因になるため。
 static void __not_in_flash_func(vram_to_tvram_all)(bool visible_cursor) {
     //PCG (0xE0-0xFF) をフォントRAMへ反映 (POKE #700-#7FF対応)
-    memcpy(ntsc_fontram + 0xE0 * 8, screen_pcg, SIZE_PCG * 8);
+    //memcpyはFlashから実行されるためDMAとバス競合する。自前のRAM完結ループに置き換える。
+    {
+        uint8_t *d = ntsc_fontram + 0xE0 * 8;
+        const uint8_t *s = screen_pcg;
+        int n = SIZE_PCG * 8;
+        while (n--) *d++ = *s++;
+    }
 
     //カーソルは属性ビット (IJ_ATTR_CURSOR) で描画側に伝える
     //フォントスロット0xFFをカーソルに使うとPCG文字 (0xE0-0xFF) と衝突しゴースト文字が出るため、
