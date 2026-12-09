@@ -335,13 +335,13 @@ void ntscv_set_line_hook(void (*cb)(void))
     line_hook_cb = cb;
 }
 
-uint16_t ntscv_debug_scanline(void)
+uint16_t __not_in_flash_func(ntscv_debug_scanline)(void)
 {
     /* 現在表示中の走査ライン ≈ ch0の次回表示チャンク先頭 - 8 (mod 525)。
        破壊検知のため1回の引き算のみ (結果が525以上なら呼び出し側で検知) */
     uint16_t n = arm_next[0];
     n = (uint16_t)(n + NTSCV_LINES_PER_FRAME
-                      - NTSCV_CHUNK_LINES * NTSCV_DMA_CHANNELS);
+                          - NTSCV_CHUNK_LINES * NTSCV_DMA_CHANNELS);
     return n >= NTSCV_LINES_PER_FRAME ? (uint16_t)(n - NTSCV_LINES_PER_FRAME) : n;
 }
 
@@ -356,12 +356,12 @@ uint32_t __attribute__((noinline)) __not_in_flash_func(ntscv_debug_irq_count)(vo
     return ntscv_irq_count;
 }
 
-uint32_t ntscv_guard_a(void)
+uint32_t __not_in_flash_func(ntscv_guard_a)(void)
 {
     return ntscv_dma_bufs.guard_a;
 }
 
-uint32_t ntscv_guard_b(void)
+uint32_t __not_in_flash_func(ntscv_guard_b)(void)
 {
     return ntscv_dma_bufs.guard_b;
 }

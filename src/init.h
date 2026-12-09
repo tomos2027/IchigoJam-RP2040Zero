@@ -308,7 +308,8 @@ void IJB_lcd(uint mode) {
 }
 
 //hid_app.cが複雑になってるので、もっと簡潔に処理できるなら直したい
-void putc_long_press_key() {
+//timer() ISRから呼ばれるためRAM常駐: フラッシュ実行時はNTSC DMAとバス競合し[TSTALL]の原因になる
+void __not_in_flash_func(putc_long_press_key)() {
     int save = save_and_disable_interrupts();//割り込みを止めないとなぜかtime-us-64() - lp.last_key_report_timeがオーバーフローする時がある
     int interval = lp.is_first_putc ? 500000 : 100000;//キーを長押しした時、最初の1回だけ入力の間隔を長くする
     if (time_us_64() - lp.last_key_report_time > interval) {

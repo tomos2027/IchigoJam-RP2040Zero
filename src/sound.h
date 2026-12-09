@@ -499,7 +499,7 @@ void sound_set_multi_mode(bool on, bool by_play) {
 // 60FPSタイマーから呼ばれる: _g.psgtone → PWM周波数設定 (旧IchigoJam_P方式)
 // PWMハードウェアが正確な方形波を生成するため、タイマージッタがなくクリアな音が出る
 // 多声モード中は56kHz割り込みがPWMデューティを制御するため何もしない
-void set_tone() {
+void __not_in_flash_func(set_tone)() {
     if (sound_multi_mode) {
         return;
     }
