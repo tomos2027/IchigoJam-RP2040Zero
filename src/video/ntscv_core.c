@@ -105,8 +105,12 @@ static void __not_in_flash_func(arm_channel)(int idx)
     arm_next[idx] = advance_chunk(first);
 }
 
+// Diagnostic: GPIO toggle for measuring DMA IRQ timing (GP21)
+#define DMA_IRQ_DIAG_PIN 21
+
 static void __not_in_flash_func(ntscv_dma_irq_handler)(void)
 {
+    gpio_set_mask(1u << DMA_IRQ_DIAG_PIN); // toggle high
     ntscv_irq_count++;
     uint32_t done = dma_hw->ints1;
     dma_hw->ints1 = done;
@@ -129,6 +133,7 @@ static void __not_in_flash_func(ntscv_dma_irq_handler)(void)
         line_hook_cb();
         line_hook_cb();
     }
+    gpio_clr_mask(1u << DMA_IRQ_DIAG_PIN); // toggle low
 }
 
 void ntscv_init(uint8_t gpio)

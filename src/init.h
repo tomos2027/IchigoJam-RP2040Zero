@@ -327,9 +327,10 @@ void __not_in_flash_func(putc_long_press_key)() {
 //16.7msではなく0.27ms周期(約3.7kHz)に異常増加し、画面ブレイクの原因になるため。
 bool __not_in_flash_func(timer)(repeating_timer_t* rt) {
     static uint32_t timer_last_us = 0; // timer ISR呼び出し周期測定用
-    uint32_t timer_now = time_us_32();
+    uint32_t timer_now = timer_hw->timerawl; //time_us_32()はフラッシュ競合で0を返す可能性
+    //timer_delta_usはグローバルvolatile変数(init.hで宣言)。ローカル変数でshadowしないよう注意
     if (timer_last_us) {
-        timer_delta_us = timer_now - timer_last_us; //timer_delta_usはグローバルvolatile変数
+        timer_delta_us = timer_now - timer_last_us;
     }
     timer_last_us = timer_now;
     watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
