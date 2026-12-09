@@ -129,9 +129,9 @@ int main() {
                 exec("LRUN");
             }
         }
-        screen_showCursor(1);
-        IJB_random(1);
-        diag_stage = 1;
+screen_showCursor(1);
+    // IJB_random(1);  // 不要な除算オーバーヘッド (% 1は常に0) 。削除でmain loopの反復が高速化
+    diag_stage = 1;
         int ch = key_getKey();
         if (ch <= 0) {
             continue;
