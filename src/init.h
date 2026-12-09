@@ -188,6 +188,31 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
             }
         }
     }
+    //心拍ログ [HB]: 停止の有無に関わらず約5秒ごとに内部状態をRAMチャネルへ出力する。
+    //「mainは動いているのにキーが溜まり画面が静止する」症状の構造を特定するため、
+    //main最終更新時刻 (diag_main_us) / stage / keybuf残数 / USB処理カウンタ (diag_usb_ticks)
+    //を連続観測する。停止中に usb が増えなければUSB処理 (tuh_task) の停止、
+    //usbが増えるのに keybuf が増えなければキーボードからレポートが来ていない、
+    //keybufが増えればキーは届いているがmainが消費していない、と判別できる
+    {
+        static uint32_t hb_t = 0;
+        uint32_t hb_now = timer_hw->timerawl;
+        if (hb_now - hb_t > 5000000u) {
+            hb_t = hb_now;
+            ram_diag_clear();
+            ram_diag_addc('[');
+            ram_diag_addc('H'); ram_diag_addc('B'); ram_diag_addc(']');
+            ram_diag_addc(' ');
+            ram_diag_addhex((uint32_t)diag_main_us);
+            ram_diag_addc(' ');
+            ram_diag_addhex((uint32_t)diag_stage);
+            ram_diag_addc(' ');
+            ram_diag_addhex((uint32_t)(uint8)*keybuf);
+            ram_diag_addc(' ');
+            ram_diag_addhex(diag_usb_ticks);
+            ram_diag_send();
+        }
+    }
     if (tvram_shadow_ready) {
         //TVRAM/tvram_shadowはaligned(4)。サイズ=WIDTH_XMAX*WIDTH_Y*2+1 (4321B)
         //のためワードコピー+末尾バイト
