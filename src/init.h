@@ -576,7 +576,9 @@ void pico_init() {
     //正の周期 = 前回の処理完了から1ms後に再実行。負の周期 (開始時刻基準) だと
     //tuh_taskが1msを超えた場合に連続実行となり、画面更新が一瞬止まるため
     static repeating_timer_t usb_timer_obj;
-    add_repeating_timer_us(1000, usb_timer, NULL, &usb_timer_obj);
+    //USBタイマー無効化: tuh_task()がDMA IRQと競合しmerge/hskip増加→画面ブレイクの原因
+    //切り分け: USBキーボード無効化でUSBが画面ブレイクの原因かどうかを判別
+    // add_repeating_timer_us(1000, usb_timer, NULL, &usb_timer_obj);
     //ウォッチドッグ: core0が固まったら自動再起動する (timer()でfeedする)
     watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 }
