@@ -67,6 +67,7 @@ int main() {
     video_output_init();
     ichigojam_init();
     led_builtin_boot_blink();   // 起動完了: 内蔵WS2812を緑で1回点滅して消灯
+    dh_led_selftest();          // [DH]と同じ経路を黄色2回点滅で検証 (LED非点滅診断の信頼性確認)
 
     char* linebuf = (char*)ram + OFFSET_RAM_LINEBUF;
     if (*linebuf) {

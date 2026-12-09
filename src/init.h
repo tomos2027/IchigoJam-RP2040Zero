@@ -34,6 +34,11 @@ extern volatile uint64_t diag_main_us; //main.cの診断: mainループ最終更
 //ticks=呼出回数、skip=シャドウ未準備でスキップした回数
 volatile uint32_t diag_hook_ticks = 0;
 volatile uint32_t diag_hook_skip = 0;
+//USBキーボード経路の診断カウンタ (実体はhid_app.c、全てRAM上のvolatile)
+extern volatile uint32_t kbd_diag_rx_count;
+extern volatile uint32_t kbd_diag_mount_count;
+extern volatile uint32_t kbd_diag_umount_count;
+extern volatile uint32_t kbd_diag_rxerr_count;
 
 //NTSCの1走査線ごとに呼ばれる (_g.linecnt++: TICK()、WAIT -n用)
 // フラッシュ書込中もDMA割込みから呼ばれるためRAM配置する
@@ -144,6 +149,19 @@ static void __not_in_flash_func(dh_led_show)(uint32_t grb) {
     restore_interrupts(save);
 }
 
+//起動時セルフテスト: [DH]と同じdh_led_show経路を黄色2回点滅で検証する。
+//実績のある起動時緑点滅 (led_builtin_boot_blink) とは別経路のため、
+//黄色が見えれば「停止中に黄色が出ない=main停滞なし」の判別が有効になり、
+//見えなければdh_led_show自体が使えないことが分かる (従来の推論を検証する目的)。
+void dh_led_selftest(void) {
+    for (int i = 0; i < 2; i++) {
+        dh_led_show(0x404000u);//黄色=GRB R+G
+        sleep_ms(120);
+        dh_led_show(0x000000u);
+        sleep_ms(120);
+    }
+}
+
 static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(void) {
     diag_hook_ticks++;
     //RAM常駐停滞観測 [DH]: 本IRQ (DMA) はXIP非依存 (ベクタ表・コード・データともRAM配置)
@@ -188,12 +206,19 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
             }
         }
     }
-    //心拍ログ [HB]: 停止の有無に関わらず約5秒ごとに内部状態をRAMチャネルへ出力する。
-    //「mainは動いているのにキーが溜まり画面が静止する」症状の構造を特定するため、
-    //main最終更新時刻 (diag_main_us) / stage / keybuf残数 / USB処理カウンタ (diag_usb_ticks)
-    //を連続観測する。停止中に usb が増えなければUSB処理 (tuh_task) の停止、
-    //usbが増えるのに keybuf が増えなければキーボードからレポートが来ていない、
-    //keybufが増えればキーは届いているがmainが消費していない、と判別できる
+    //心拍ログ [HB]/[HB2]: 停止の有無に関わらず約5秒ごとに内部状態をRAMチャネルへ出力する。
+    //本ログ自体がDMA IRQ内で生成されるため、停止中に出なくなればDMA/映像IRQも停止と判別できる。
+    //[HB]  = main_us / stage / keybuf / usb_ticks / timer_ticks
+    //[HB2] = hook_ticks / hook_skip / kbd_rx / mount / umount / rxerr
+    //判別:
+    //  usbが増えない                 -> 1ms USBタイマー (または割込み全体) が停止
+    //  usbは増えるがkbd_rxが増えない -> キーボードからレポート未到達 (押下中なら異常)
+    //  kbd_rxは増えるがkeybufが増えない -> HIDキー解釈/長押し処理でkey_pushc未到達
+    //  keybufが増える               -> キーは届くがmainが消費していない
+    //  tmrが増えない                -> 60Hzタイマー停止 (shadow構築も停止)
+    //  hkが増えない                 -> NTSC DMA IRQ停止 (画面更新経路も停止)
+    //  mount/umountが増える         -> キーボードの再列挙/切断が発生
+    //  rxerrが増える                -> HIDレポート受信要求が失敗 (受信停止の直接候補)
     {
         static uint32_t hb_t = 0;
         uint32_t hb_now = timer_hw->timerawl;
@@ -210,6 +235,24 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
             ram_diag_addhex((uint32_t)(uint8)*keybuf);
             ram_diag_addc(' ');
             ram_diag_addhex(diag_usb_ticks);
+            ram_diag_addc(' ');
+            ram_diag_addhex(diag_timer_ticks);
+            ram_diag_send();
+            ram_diag_clear();
+            ram_diag_addc('[');
+            ram_diag_addc('H'); ram_diag_addc('B'); ram_diag_addc('2'); ram_diag_addc(']');
+            ram_diag_addc(' ');
+            ram_diag_addhex(diag_hook_ticks);
+            ram_diag_addc(' ');
+            ram_diag_addhex(diag_hook_skip);
+            ram_diag_addc(' ');
+            ram_diag_addhex(kbd_diag_rx_count);
+            ram_diag_addc(' ');
+            ram_diag_addhex(kbd_diag_mount_count);
+            ram_diag_addc(' ');
+            ram_diag_addhex(kbd_diag_umount_count);
+            ram_diag_addc(' ');
+            ram_diag_addhex(kbd_diag_rxerr_count);
             ram_diag_send();
         }
     }
