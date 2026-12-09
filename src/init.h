@@ -59,7 +59,10 @@ static volatile uint8_t tvram_shadow_ready = 0;
 
 //1フレーム分vramの内容を表示シャドウバッファへ反映する (TVRAMへの反映はフィールドフック)
 //VIDEO 3, 4 (screen_big) のときは1文字をmagxmag文字に複製して拡大表示する
-void vram_to_tvram_all(bool visible_cursor) {
+//__not_in_flash_func: 60HzタイマーISR内で呼ばれるためRAM常駐必須。フラッシュ実行だと
+//NTSC DMAのTVRAM読出しとフラッシュバス競合し、シャドウ構築が16.7msのフィールド周期に
+//追いつかずhook_skipが増加→画面ブレイクの原因になるため。
+static void __not_in_flash_func(vram_to_tvram_all)(bool visible_cursor) {
     //PCG (0xE0-0xFF) をフォントRAMへ反映 (POKE #700-#7FF対応)
     memcpy(ntsc_fontram + 0xE0 * 8, screen_pcg, SIZE_PCG * 8);
 
