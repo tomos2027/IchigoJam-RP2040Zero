@@ -39,8 +39,7 @@ extern volatile uint32_t kbd_diag_rx_count;
 extern volatile uint32_t kbd_diag_mount_count;
 extern volatile uint32_t kbd_diag_umount_count;
 extern volatile uint32_t kbd_diag_rxerr_count;
-//timer() ISR呼び出し周期測定 (us、RAM常駐化で0.267ms→16.7msの切り分け用)
-volatile uint32_t timer_delta_us = 0;
+volatile uint32_t timer_delta_us = 0; //timer() ISRの呼び出し周期(us)
 
 //NTSCの1走査線ごとに呼ばれる (_g.linecnt++: TICK()、WAIT -n用)
 // フラッシュ書込中もDMA割込みから呼ばれるためRAM配置する
@@ -325,10 +324,9 @@ void __not_in_flash_func(putc_long_press_key)() {
 //60HzタイマーISR (約16.7ms周期で呼ばれる)。__not_in_flash_funcでRAM常駐:
 //フラッシュから実行するとNTSC DMAのTVRAM読出しとバス競合し、timer ISRの呼び出し周期が
 //16.7msではなく0.27ms周期(約3.7kHz)に異常増加し、画面ブレイクの原因になるため。
+static uint32_t timer_last_us = 0; //ISR内 static変数: timer_delta_us(グローバル)と名前の衝突回避
 bool __not_in_flash_func(timer)(repeating_timer_t* rt) {
-    static uint32_t timer_last_us = 0; // timer ISR呼び出し周期測定用
-    uint32_t timer_now = timer_hw->timerawl; //time_us_32()はフラッシュ競合で0を返す可能性
-    //timer_delta_usはグローバルvolatile変数(init.hで宣言)。ローカル変数でshadowしないよう注意
+    uint32_t timer_now = time_us_32();
     if (timer_last_us) {
         timer_delta_us = timer_now - timer_last_us;
     }
