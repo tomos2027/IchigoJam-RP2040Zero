@@ -39,6 +39,8 @@ extern volatile uint32_t kbd_diag_rx_count;
 extern volatile uint32_t kbd_diag_mount_count;
 extern volatile uint32_t kbd_diag_umount_count;
 extern volatile uint32_t kbd_diag_rxerr_count;
+//timer() ISR呼び出し周期測定 (us、RAM常駐化で0.267ms→16.7msの切り分け用)
+volatile uint32_t timer_delta_us = 0;
 
 //NTSCの1走査線ごとに呼ばれる (_g.linecnt++: TICK()、WAIT -n用)
 // フラッシュ書込中もDMA割込みから呼ばれるためRAM配置する
@@ -211,8 +213,9 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
     }
     //心拍ログ [HB]/[HB2]: 停止の有無に関わらず約5秒ごとに内部状態をRAMチャネルへ出力する。
     //本ログ自体がDMA IRQ内で生成されるため、停止中に出なくなればDMA/映像IRQも停止と判別できる。
-    //[HB]  = main_us / stage / keybuf / usb_ticks / timer_ticks
+    //[HB]  = main_us / stage / keybuf / usb_ticks / timer_ticks / timer_delta_us
     //[HB2] = hook_ticks / hook_skip / kbd_rx / mount / umount / rxerr
+    //timer_delta_us = timer() ISR呼び出し周期 (正常時16700us、0.27msならフラッシュ競合疑い)
     //判別:
     //  usbが増えない                 -> 1ms USBタイマー (または割込み全体) が停止
     //  usbは増えるがkbd_rxが増えない -> キーボードからレポート未到達 (押下中なら異常)
@@ -240,6 +243,8 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
             ram_diag_addhex(diag_usb_ticks);
             ram_diag_addc(' ');
             ram_diag_addhex(diag_timer_ticks);
+            ram_diag_addc(' ');
+            ram_diag_addhex(timer_delta_us);
             ram_diag_send();
             ram_diag_clear();
             ram_diag_addc('[');
@@ -316,7 +321,17 @@ void putc_long_press_key() {
     restore_interrupts(save);
 }
 
-bool timer(repeating_timer_t* rt) {
+//60HzタイマーISR (約16.7ms周期で呼ばれる)。__not_in_flash_funcでRAM常駐:
+//フラッシュから実行するとNTSC DMAのTVRAM読出しとバス競合し、timer ISRの呼び出し周期が
+//16.7msではなく0.27ms周期(約3.7kHz)に異常増加し、画面ブレイクの原因になるため。
+bool __not_in_flash_func(timer)(repeating_timer_t* rt) {
+    static uint32_t timer_last_us = 0; // timer ISR呼び出し周期測定用
+    uint32_t timer_now = time_us_32();
+    static uint32_t timer_delta_us = 0;
+    if (timer_last_us) {
+        timer_delta_us = timer_now - timer_last_us;
+    }
+    timer_last_us = timer_now;
     watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
     //本ISRの最優先処理。diag_log等のUART出力はブロックし得るためfeedより後に置かない
     //(後置きだと診断出力の詰まりがwatchdog飢餓→誤再起動の原因になる)
