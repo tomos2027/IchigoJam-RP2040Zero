@@ -494,14 +494,15 @@ static void screen_enter() {
 	_g.cursorx = 0;
 }
 static uint8* screen_gets() {
-	if (_g.cursory == -1) {
+	if (_g.cursory <= 0) {
 		_g.cursory = 0;
 		_g.cursorx = 0;
+		return vram;//cursory==0でもvram-SCREENW (範囲外) を読まない (CLS直後のEnter連打等)
 	}
 	uint8* p = vram + (_g.cursory - 1) * SCREEN_W;
 	if ((!*p) && *(p - 1))
 		p -= SCREEN_W;
-	while (*p && p >= vram)
+	while (p >= vram && *p)//範囲チェックを先に評価してvram外の参照を防ぐ
 		p--;
 	return (uint8*)(p + 1);
 //	return (char*)(vram + (_g.cursory - 1) * SCREEN_W);

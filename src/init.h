@@ -129,6 +129,21 @@ void vram_to_tvram_all(bool visible_cursor) {
 //SAVE/KBD等のフラッシュ書込み (core1委譲) 中はXIPが不能になるため、
 //DMA割込みから到達可能なこの関数はRAM配置必須。memcpy自体がフラッシュ配置の
 //ため呼べず、ループでコピーする (sound.h:60のnoinline教訓に従いRAM配置を保証)
+//main停滞時の内蔵WS2812表示 (RAM常駐・タイマー非依存):
+//led_builtin_colorはsleep_us (タイマー/XIP依存の可能性) を使うため、
+//本hook (XIPストール中も動作する前提) からはbusy_waitサイクルベースの
+//リセット遅延で自前送信する
+static void __not_in_flash_func(dh_led_show)(uint32_t grb) {
+    uint8_t pin = 16;//led_builtin_pinと同じ (内蔵WS2812)
+    gpio_put(pin, false);
+    busy_wait_at_least_cycles(300 * (157500000 / 1000000));//300µsリセット (サイクルベース)
+    int save = save_and_disable_interrupts();
+    for (int k = 23; k >= 0; k--) {
+        wsled_send_one_signal_1575(pin, (grb >> k) & 1u, false);
+    }
+    restore_interrupts(save);
+}
+
 static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(void) {
     diag_hook_ticks++;
     //RAM常駐停滞観測 [DH]: 本IRQ (DMA) はXIP非依存 (ベクタ表・コード・データともRAM配置)
@@ -142,7 +157,18 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
         if (diag_main_us) {
             uint32_t mgap = timer_hw->timerawl - (uint32_t)diag_main_us;
             if (mgap > 2000000u) {
-                uint32_t sec = mgap / 1000000u;
+                //UART非依存のmain生存表示: シリアルが使えない状態でも「mainが
+                //2秒以上止まっている」ことを内蔵WS2812の黄色点滅で通知する
+                static uint32_t dh_led_t = 0;
+                uint32_t dh_now = timer_hw->timerawl;
+                if (dh_now - dh_led_t > 500000u) {//約0.5秒周期で点滅
+                    dh_led_t = dh_now;
+                    static bool dh_led_on = false;
+                    dh_led_on = !dh_led_on;
+                    dh_led_show(dh_led_on ? 0x404000u : 0x000000u);//黄色=GRB R+G
+                }
+                //除算は使わない: XIP上の除算veneerを呼びストール中に止まるためシフト近似
+                uint32_t sec = mgap >> 20;//≒1.049秒単位
                 if (sec > dh_rep) {
                     dh_rep = sec;
                     ram_diag_clear();
@@ -155,6 +181,9 @@ static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(
                     ram_diag_send();
                 }
             } else {
+                if (dh_rep) {//main復帰: LEDを消灯して通常表示へ戻す
+                    dh_led_show(0x000000u);
+                }
                 dh_rep = 0;
             }
         }
@@ -217,6 +246,9 @@ void putc_long_press_key() {
 }
 
 bool timer(repeating_timer_t* rt) {
+    watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
+    //本ISRの最優先処理。diag_log等のUART出力はブロックし得るためfeedより後に置かない
+    //(後置きだと診断出力の詰まりがwatchdog飢餓→誤再起動の原因になる)
     frames++;
     diag_timer_ticks++;
     //60Hzタイマー停滞診断: 本来16.7ms間隔の呼出が50ms以上空いたら出力。
@@ -258,7 +290,10 @@ bool timer(repeating_timer_t* rt) {
         uint64_t mgap = now - diag_main_us;
         static uint32_t m60_rep = 0;
         if (mgap > 1000000u) {
-            uint32_t sec = (uint32_t)(mgap / 1000000u);
+            //除算は使わない: mgap/1000000uはXIP上の除算veneer (__aeabi_uidiv) を
+            //呼び、XIPストール中はここで止まり診断が出せなくなるため
+            //シフト近似 (>>20 ≒ 1.049秒単位) で連続秒数を数える
+            uint32_t sec = (uint32_t)(mgap >> 20);
             if (sec > m60_rep) {
                 m60_rep = sec;
                 ram_diag_clear();
@@ -275,7 +310,6 @@ bool timer(repeating_timer_t* rt) {
             m60_rep = 0;
         }
     }
-    watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
     psg_tick();
     set_tone();
     //NTSC整合性チェック (診断用): メモリ破壊を検知したらエラー番号を画面に表示し、以降の通常画面更新を止める

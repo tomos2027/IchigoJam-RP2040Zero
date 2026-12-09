@@ -86,24 +86,26 @@ static int oled_i2c_data(const uint8_t* data, int len) {
     return 0;
 }
 static bool oled_init_hw() {
-    int r = 0;
-    r |= oled_i2c_cmd(0xAE); // display off
-    r |= oled_i2c_cmd(0xD5); r |= oled_i2c_cmd(0x80); // clk div
-    r |= oled_i2c_cmd(0xA8); r |= oled_i2c_cmd(0x3F); // multiplex 63
-    r |= oled_i2c_cmd(0xD3); r |= oled_i2c_cmd(0x00); // display offset
-    r |= oled_i2c_cmd(0x40); // start line 0
-    r |= oled_i2c_cmd(0x8D); r |= oled_i2c_cmd(0x14); // charge pump on
-    r |= oled_i2c_cmd(0x20); r |= oled_i2c_cmd(0x00); // horizontal addressing
-    r |= oled_i2c_cmd(0xA1); // segment remap
-    r |= oled_i2c_cmd(0xC8); // COM scan direction
-    r |= oled_i2c_cmd(0xDA); r |= oled_i2c_cmd(0x12); // COM pins
-    r |= oled_i2c_cmd(0x81); r |= oled_i2c_cmd(0xCF); // contrast
-    r |= oled_i2c_cmd(0xD9); r |= oled_i2c_cmd(0xF1); // precharge
-    r |= oled_i2c_cmd(0xDB); r |= oled_i2c_cmd(0x40); // VCOMH
-    r |= oled_i2c_cmd(0xA4); // display from RAM
-    r |= oled_i2c_cmd(0xA6); // normal display
-    r |= oled_i2c_cmd(0xAF); // display on
-    return r == 0;
+    //r|=で全コマンドを送り続けない: 各コマンドはi2c_write_timeout_us(TIMEOUT_US=1秒)を
+    //通り、I2Cバスが固定 (SDA/SCLどちらかがLow固定等) だと25コマンド×1秒≈25秒
+    //起動が止まるため、最初の失敗で即中断する (NACK未接続は即returnなので影響なし)
+    if (oled_i2c_cmd(0xAE)) return false; // display off
+    if (oled_i2c_cmd(0xD5)) return false; if (oled_i2c_cmd(0x80)) return false; // clk div
+    if (oled_i2c_cmd(0xA8)) return false; if (oled_i2c_cmd(0x3F)) return false; // multiplex 63
+    if (oled_i2c_cmd(0xD3)) return false; if (oled_i2c_cmd(0x00)) return false; // display offset
+    if (oled_i2c_cmd(0x40)) return false; // start line 0
+    if (oled_i2c_cmd(0x8D)) return false; if (oled_i2c_cmd(0x14)) return false; // charge pump on
+    if (oled_i2c_cmd(0x20)) return false; if (oled_i2c_cmd(0x00)) return false; // horizontal addressing
+    if (oled_i2c_cmd(0xA1)) return false; // segment remap
+    if (oled_i2c_cmd(0xC8)) return false; // COM scan direction
+    if (oled_i2c_cmd(0xDA)) return false; if (oled_i2c_cmd(0x12)) return false; // COM pins
+    if (oled_i2c_cmd(0x81)) return false; if (oled_i2c_cmd(0xCF)) return false; // contrast
+    if (oled_i2c_cmd(0xD9)) return false; if (oled_i2c_cmd(0xF1)) return false; // precharge
+    if (oled_i2c_cmd(0xDB)) return false; if (oled_i2c_cmd(0x40)) return false; // VCOMH
+    if (oled_i2c_cmd(0xA4)) return false; // display from RAM
+    if (oled_i2c_cmd(0xA6)) return false; // normal display
+    if (oled_i2c_cmd(0xAF)) return false; // display on
+    return true;
 }
 
 //===== フレームバッファ操作 =====
