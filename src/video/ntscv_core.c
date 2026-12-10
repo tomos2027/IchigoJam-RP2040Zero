@@ -4,7 +4,7 @@ ntscv_core.c — PWM+DMA映像出力エンジン (docs/ntsc_video_spec.md §5)
 
 Copyright (c) 2026 the IchigoJam-RP2040Zero authors. MIT license.
 
-構成: 4つのDMAチャネルが2走査線分 (1818サンプル) ずつをPWMのCC比較
+構成: 4つのDMAチャネルが2走査線分 (NTSCV_CHUNK_SAMPLES) ずつをPWMのCC比較
 レジスタへ供給し、完了ごとに次のチャネルへ相互chainで即再始動する
 (4チャネルリング)。各チャネルは4スロット (=508µs) ごとに1度だけ
 ストリームするため、バッファ再構築の期限は508µsあり、WS2812送信等の
@@ -105,12 +105,8 @@ static void __not_in_flash_func(arm_channel)(int idx)
     arm_next[idx] = advance_chunk(first);
 }
 
-// Diagnostic: GPIO toggle for measuring DMA IRQ timing (GP21)
-#define DMA_IRQ_DIAG_PIN 21
-
 static void __not_in_flash_func(ntscv_dma_irq_handler)(void)
 {
-    gpio_set_mask(1u << DMA_IRQ_DIAG_PIN); // toggle high
     ntscv_irq_count++;
     uint32_t done = dma_hw->ints1;
     dma_hw->ints1 = done;
@@ -133,7 +129,6 @@ static void __not_in_flash_func(ntscv_dma_irq_handler)(void)
         line_hook_cb();
         line_hook_cb();
     }
-    gpio_clr_mask(1u << DMA_IRQ_DIAG_PIN); // toggle low
 }
 
 void ntscv_init(uint8_t gpio)
@@ -377,8 +372,13 @@ uint32_t __not_in_flash_func(ntscv_guard_b)(void)
 static_assert(NTSCV_SYS_PLL_VCO_HZ == 0u,
               "S_D: システムクロックはset_sys_clock_khz(157500)で設定 (元ドライバと同一)");
 #endif
+#if NTSCV_SIG_PRESET == 0
+static_assert((NTSCV_PWM_WRAP + 1) * NTSCV_SAMPLES_PER_LINE == 10010,
+              "S_D: 1走査線 = 10010サイクル = 63.5556us (PWM 11サイクル×910サンプル)");
+#else
 static_assert((NTSCV_PWM_WRAP + 1) * NTSCV_SAMPLES_PER_LINE == 9999,
               "1走査線 = 9999サイクル = 63.4857us (PWM 11サイクル×909サンプル)");
+#endif
 
 #if NTSCV_FIELDS_PER_FRAME == 2
 /* インターレース: フレームは奇数ライン (525) — 境界を跨ぐチャンク (524, 0) は
@@ -389,24 +389,20 @@ static_assert(NTSCV_LINES_PER_FRAME % 2 == 1, "インターレースフレーム
 static_assert(NTSCV_LINES_PER_FRAME % 2 == 0, "プログレッシブフレームは偶数ライン");
 #endif
 
-/* フィールド周期 = (LINES/FIELDS) × 9999サイクル。許容範囲はプリセット毎。 */
+/* フィールド周期 = (LINES/FIELDS) × ラインサイクル数 (S_D:10010、その他:9999)。 */
 #define NTSCV_FIELD_CYCLES ((uint32_t)NTSCV_LINES_PER_FRAME * NTSCV_SAMPLES_PER_LINE \
                             * (NTSCV_PWM_WRAP + 1u) / NTSCV_FIELDS_PER_FRAME)
 #if NTSCV_SIG_PRESET == 0
-/* 60.0057Hz (157.5MHz、サブキャリア規格値。909サンプル/行で固定60Hz
-   パネルとのうなりを約3分周期 (不可視) まで緩和) */
-static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES >= 60000ull &&
-              NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES <= 60010ull,
-              "S_D: フィールドレートは約60.006Hz");
+/* 標準NTSC 59.94005994Hz (157.5MHz、サブキャリア規格値も維持) */
+static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES == 59940ull,
+              "S_D: フィールドレートは標準NTSC 59.94006Hz");
 #elif NTSCV_SIG_PRESET == 3
-/* S_C: 60.07Hz (元ドライバと同じ157.5MHz、現行構造) */
-static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES >= 60050ull &&
-              NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES <= 60090ull,
-              "S_C: フィールドレートは約60.07Hz");
+/* S_C: 60.006Hz (909サンプル/525ライン真インターレース) */
+static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES == 60006ull,
+              "S_C: フィールドレートは約60.006Hz");
 #else
-/* S_A/S_B: 元ドライバと同一60.19Hz前後 */
-static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES >= 60170ull &&
-              NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES <= 60200ull,
-              "S_A/S_B: フィールドレートは約60.19Hz");
+/* S_A/S_B: 60.1205Hz (909サンプル/262ラインプログレッシブ) */
+static_assert(NTSCV_SYS_CLOCK_HZ * 1000ull / NTSCV_FIELD_CYCLES == 60120ull,
+              "S_A/S_B: フィールドレートは約60.1205Hz");
 #endif
 static_assert(NTSCV_CHUNK_SAMPLES <= 0xffff, "DMA転送カウントは16bit範囲内であること");

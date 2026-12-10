@@ -3,7 +3,7 @@
 #include "all_includes.h"
 
 //Waveshare RP2040-Zero (RP2040)
-// NTSC駆動 (既定: 525ライン/157.5MHz/60.0057Hz、VREG 1.20Vオーバークロック)
+// NTSC駆動 (既定: 525ライン/157.5MHz/59.94006Hz、VREG 1.20Vオーバークロック)
 // プリセット切替 (-DNTSCV_SIG_PRESET) により元ドライバ系信号にもできる
 //IchigoJam
 #define FONT_SIZE 8
@@ -28,18 +28,10 @@ static uint32_t ntsc_diag_frames = 0;//診断用: 破壊を検知した時のフ
 //タイマーだけが動き続けているか (mainのみ止まっているか) を判別する)
 extern volatile uint32_t diag_usb_ticks;
 extern volatile uint32_t diag_timer_ticks;
-extern volatile uint32_t diag_stage; //main.cの診断: 直前の処理段階 (1=key_getKey 2=screen_putc 3=exec 0=処理後 4=ループ先頭)
-extern volatile uint64_t diag_main_us; //main.cの診断: mainループ最終更新時刻 (time_us_64)
 //フィールド境界フック (表示反映) の診断カウンタ (実体はinit.h内)
 //ticks=呼出回数、skip=シャドウ未準備でスキップした回数
 volatile uint32_t diag_hook_ticks = 0;
 volatile uint32_t diag_hook_skip = 0;
-//USBキーボード経路の診断カウンタ (実体はhid_app.c、全てRAM上のvolatile)
-extern volatile uint32_t kbd_diag_rx_count;
-extern volatile uint32_t kbd_diag_mount_count;
-extern volatile uint32_t kbd_diag_umount_count;
-extern volatile uint32_t kbd_diag_rxerr_count;
-volatile uint32_t timer_delta_us = 0; //timer() ISRの呼び出し周期(us)
 
 //NTSCの1走査線ごとに呼ばれる (_g.linecnt++: TICK()、WAIT -n用)
 // フラッシュ書込中もDMA割込みから呼ばれるためRAM配置する
@@ -144,131 +136,8 @@ static void __not_in_flash_func(vram_to_tvram_all)(bool visible_cursor) {
 //SAVE/KBD等のフラッシュ書込み (core1委譲) 中はXIPが不能になるため、
 //DMA割込みから到達可能なこの関数はRAM配置必須。memcpy自体がフラッシュ配置の
 //ため呼べず、ループでコピーする (sound.h:60のnoinline教訓に従いRAM配置を保証)
-//main停滞時の内蔵WS2812表示 (RAM常駐・タイマー非依存):
-//led_builtin_colorはsleep_us (タイマー/XIP依存の可能性) を使うため、
-//本hook (XIPストール中も動作する前提) からはbusy_waitサイクルベースの
-//リセット遅延で自前送信する
-static void __not_in_flash_func(dh_led_show)(uint32_t grb) {
-    uint8_t pin = 16;//led_builtin_pinと同じ (内蔵WS2812)
-    gpio_put(pin, false);
-    busy_wait_at_least_cycles(300 * (157500000 / 1000000));//300µsリセット (サイクルベース)
-    int save = save_and_disable_interrupts();
-    for (int k = 23; k >= 0; k--) {
-        wsled_send_one_signal_1575(pin, (grb >> k) & 1u, false);
-    }
-    restore_interrupts(save);
-}
-
-//起動時セルフテスト: [DH]と同じdh_led_show経路を黄色2回点滅で検証する。
-//実績のある起動時緑点滅 (led_builtin_boot_blink) とは別経路のため、
-//黄色が見えれば「停止中に黄色が出ない=main停滞なし」の判別が有効になり、
-//見えなければdh_led_show自体が使えないことが分かる (従来の推論を検証する目的)。
-void dh_led_selftest(void) {
-    for (int i = 0; i < 2; i++) {
-        dh_led_show(0x404000u);//黄色=GRB R+G
-        sleep_ms(120);
-        dh_led_show(0x000000u);
-        sleep_ms(120);
-    }
-}
-
 static void __attribute__((noinline)) __not_in_flash_func(field_display_update)(void) {
     diag_hook_ticks++;
-    //RAM常駐停滞観測 [DH]: 本IRQ (DMA) はXIP非依存 (ベクタ表・コード・データともRAM配置)
-    //で約508µs毎に呼ばれる。mainループ (diag_main_us) が2秒以上更新されていない場合は
-    //main/timer ISRがXIP (フラッシュ実行) ストール等で止まっていることを意味する。
-    //diag_log (フラッシュ上の文字列を参照) はストール中に出力できないためRAM配置の
-    //ram_diagで出力する。本IRQが動いている限り (画面合成が生きている限り) 観測できる。
-    //mainが復帰したら連続秒数カウンタをリセットする。正常時は無出力
-    {
-        static uint32_t dh_rep = 0;
-        if (diag_main_us) {
-            uint32_t mgap = timer_hw->timerawl - (uint32_t)diag_main_us;
-            if (mgap > 2000000u) {
-                //UART非依存のmain生存表示: シリアルが使えない状態でも「mainが
-                //2秒以上止まっている」ことを内蔵WS2812の黄色点滅で通知する
-                static uint32_t dh_led_t = 0;
-                uint32_t dh_now = timer_hw->timerawl;
-                if (dh_now - dh_led_t > 500000u) {//約0.5秒周期で点滅
-                    dh_led_t = dh_now;
-                    static bool dh_led_on = false;
-                    dh_led_on = !dh_led_on;
-                    dh_led_show(dh_led_on ? 0x404000u : 0x000000u);//黄色=GRB R+G
-                }
-                //除算は使わない: XIP上の除算veneerを呼びストール中に止まるためシフト近似
-                uint32_t sec = mgap >> 20;//≒1.049秒単位
-                if (sec > dh_rep) {
-                    dh_rep = sec;
-                    ram_diag_clear();
-                    ram_diag_addc('[');
-                    ram_diag_addc('D'); ram_diag_addc('H'); ram_diag_addc(']');
-                    ram_diag_addc(' ');
-                    ram_diag_addhex((uint32_t)diag_stage);
-                    ram_diag_addc(' ');
-                    ram_diag_addhex(mgap);
-                    ram_diag_send();
-                }
-            } else {
-                if (dh_rep) {//main復帰: LEDを消灯して通常表示へ戻す
-                    dh_led_show(0x000000u);
-                }
-                dh_rep = 0;
-            }
-        }
-    }
-    //心拍ログ [HB]/[HB2]: 停止の有無に関わらず約5秒ごとに内部状態をRAMチャネルへ出力する。
-    //本ログ自体がDMA IRQ内で生成されるため、停止中に出なくなればDMA/映像IRQも停止と判別できる。
-    //[HB]  = main_us / stage / keybuf / usb_ticks / timer_ticks / timer_delta_us
-    //[HB2] = hook_ticks / hook_skip / kbd_rx / mount / umount / rxerr
-    //timer_delta_us = timer() ISR呼び出し周期 (正常時16700us、0.27msならフラッシュ競合疑い)
-    //判別:
-    //  usbが増えない                 -> 1ms USBタイマー (または割込み全体) が停止
-    //  usbは増えるがkbd_rxが増えない -> キーボードからレポート未到達 (押下中なら異常)
-    //  kbd_rxは増えるがkeybufが増えない -> HIDキー解釈/長押し処理でkey_pushc未到達
-    //  keybufが増える               -> キーは届くがmainが消費していない
-    //  tmrが増えない                -> 60Hzタイマー停止 (shadow構築も停止)
-    //  hkが増えない                 -> NTSC DMA IRQ停止 (画面更新経路も停止)
-    //  mount/umountが増える         -> キーボードの再列挙/切断が発生
-    //  rxerrが増える                -> HIDレポート受信要求が失敗 (受信停止の直接候補)
-    {
-        static uint32_t hb_t = 0;
-        uint32_t hb_now = timer_hw->timerawl;
-        if (hb_now - hb_t > 5000000u) {
-            hb_t = hb_now;
-            ram_diag_clear();
-            ram_diag_addc('[');
-            ram_diag_addc('H'); ram_diag_addc('B'); ram_diag_addc(']');
-            ram_diag_addc(' ');
-            ram_diag_addhex((uint32_t)diag_main_us);
-            ram_diag_addc(' ');
-            ram_diag_addhex((uint32_t)diag_stage);
-            ram_diag_addc(' ');
-            ram_diag_addhex((uint32_t)(uint8)*keybuf);
-            ram_diag_addc(' ');
-            ram_diag_addhex(diag_usb_ticks);
-            ram_diag_addc(' ');
-            ram_diag_addhex(diag_timer_ticks);
-            ram_diag_addc(' ');
-            ram_diag_addhex(timer_delta_us);
-            ram_diag_send();
-            ram_diag_clear();
-            ram_diag_addc('[');
-            ram_diag_addc('H'); ram_diag_addc('B'); ram_diag_addc('2'); ram_diag_addc(']');
-            ram_diag_addc(' ');
-            ram_diag_addhex(diag_hook_ticks);
-            ram_diag_addc(' ');
-            ram_diag_addhex(diag_hook_skip);
-            ram_diag_addc(' ');
-            ram_diag_addhex(kbd_diag_rx_count);
-            ram_diag_addc(' ');
-            ram_diag_addhex(kbd_diag_mount_count);
-            ram_diag_addc(' ');
-            ram_diag_addhex(kbd_diag_umount_count);
-            ram_diag_addc(' ');
-            ram_diag_addhex(kbd_diag_rxerr_count);
-            ram_diag_send();
-        }
-    }
     if (tvram_shadow_ready) {
         //TVRAM/tvram_shadowはaligned(4)。サイズ=WIDTH_XMAX*WIDTH_Y*2+1 (4321B)
         //のためワードコピー+末尾バイト
@@ -328,15 +197,8 @@ void __not_in_flash_func(putc_long_press_key)() {
 }
 
 //60HzタイマーISR (約16.7ms周期で呼ばれる)。__not_in_flash_funcでRAM常駐:
-//フラッシュから実行するとNTSC DMAのTVRAM読出しとバス競合し、timer ISRの呼び出し周期が
-//16.7msではなく0.27ms周期(約3.7kHz)に異常増加し、画面ブレイクの原因になるため。
-static uint32_t timer_last_us = 0; //ISR内 static変数: timer_delta_us(グローバル)と名前の衝突回避
+//フラッシュから実行するとNTSC DMAのTVRAM読出しとバス競合するため。
 bool __not_in_flash_func(timer)(repeating_timer_t* rt) {
-    uint32_t timer_now = time_us_32();
-    if (timer_last_us) {
-        timer_delta_us = timer_now - timer_last_us;
-    }
-    timer_last_us = timer_now;
     watchdog_update();//ウォッチドッグをfeedする (core0が固まったら自動再起動)
     //本ISRの最優先処理。diag_log等のUART出力はブロックし得るためfeedより後に置かない
     //(後置きだと診断出力の詰まりがwatchdog飢餓→誤再起動の原因になる)
@@ -369,38 +231,6 @@ bool __not_in_flash_func(timer)(repeating_timer_t* rt) {
     }
     tm_prev = now;
     merge_prev = mev;
-    //mainループ停滞のリアルタイム観測: mainが1秒以上動いていなければ毎秒[M60]を出力する。
-    //main.cの[STALL]は停滞が解けてmainがループ先頭に戻るまで出力できないため、
-    //割込み側 (本ISR) から停滞中の状態をリアルタイムで通知する。
-    //mainが復帰したら連続秒数カウンタをリセットする
-    //出力はRAM常駐のram_diagを使用: XIP (フラッシュ実行) がストールしている間は
-    //diag_log (フラッシュ上の文字列を参照) がフェッチ待ちでブロックし出力できない。
-    //ram_diag (RAM配置) ならXIPストール中でも出力でき、停滞の根本原因 (XIPストール)
-    //の観測が可能になる。正常時 (mgap<1秒) は無出力
-    if (diag_main_us) {
-        uint64_t mgap = now - diag_main_us;
-        static uint32_t m60_rep = 0;
-        if (mgap > 1000000u) {
-            //除算は使わない: mgap/1000000uはXIP上の除算veneer (__aeabi_uidiv) を
-            //呼び、XIPストール中はここで止まり診断が出せなくなるため
-            //シフト近似 (>>20 ≒ 1.049秒単位) で連続秒数を数える
-            uint32_t sec = (uint32_t)(mgap >> 20);
-            if (sec > m60_rep) {
-                m60_rep = sec;
-                ram_diag_clear();
-                ram_diag_addc('[');
-                ram_diag_addc('M'); ram_diag_addc('6'); ram_diag_addc('0');
-                ram_diag_addc(']');
-                ram_diag_addc(' ');
-                ram_diag_addhex((uint32_t)diag_stage);
-                ram_diag_addc(' ');
-                ram_diag_addhex((uint32_t)mgap);
-                ram_diag_send();
-            }
-        } else {
-            m60_rep = 0;
-        }
-    }
     psg_tick();
     set_tone();
     //NTSC整合性チェック (診断用): メモリ破壊を検知したらエラー番号を画面に表示し、以降の通常画面更新を止める
@@ -576,9 +406,7 @@ void pico_init() {
     //正の周期 = 前回の処理完了から1ms後に再実行。負の周期 (開始時刻基準) だと
     //tuh_taskが1msを超えた場合に連続実行となり、画面更新が一瞬止まるため
     static repeating_timer_t usb_timer_obj;
-    //USBタイマー無効化: tuh_task()がDMA IRQと競合しmerge/hskip増加→画面ブレイクの原因
-    //切り分け: USBキーボード無効化でUSBが画面ブレイクの原因かどうかを判別
-    // add_repeating_timer_us(1000, usb_timer, NULL, &usb_timer_obj);
+    add_repeating_timer_us(1000, usb_timer, NULL, &usb_timer_obj);
     //ウォッチドッグ: core0が固まったら自動再起動する (timer()でfeedする)
     watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 }

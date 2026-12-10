@@ -56,17 +56,6 @@ struct long_press {
 
 struct long_press lp = { 0,true,0 };
 
-// ===== USBキーボード経路の診断カウンタ (RAM常駐: field_display_updateの[HB]から参照) =====
-// printfはIJB_PICO_NO_PRINTで空マクロ化されるため、mount/umount/receive_report失敗は
-// 従来一切観測できなかった。「キーを押しているのに画面が静止し、約30秒で自然復帰する」
-// 症状の原因特定のため、キーボードからのレポート到達・列挙・切断・受信要求失敗を
-// カウンタとして記録し、DMAフックの[HB]ログから連続観測できるようにする。
-// (全てRAM上のvolatileのため、XIPストール中のDMA IRQからも安全に読み出せる)
-volatile uint32_t kbd_diag_rx_count = 0;    // process_kbd_report呼出数 (レポート到達)
-volatile uint32_t kbd_diag_mount_count = 0;  // tuh_hid_mount_cb呼出数 (列挙/再接続)
-volatile uint32_t kbd_diag_umount_count = 0; // tuh_hid_umount_cb呼出数 (切断)
-volatile uint32_t kbd_diag_rxerr_count = 0;  // tuh_hid_receive_report失敗数 (受信停止の直接原因候補)
-
 // Each HID instance can has multiple reports
 static struct
 {
@@ -96,7 +85,6 @@ void hid_app_task(void)
 // therefore report_desc = NULL, desc_len = 0
 void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_report, uint16_t desc_len)
 {
-    kbd_diag_mount_count++;
     printf("HID device address = %d, instance = %d is mounted\r\n", dev_addr, instance);
 
     //   Interface protocol (hid_interface_protocol_enum_t)
@@ -122,7 +110,6 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
     // tuh_hid_report_received_cb() will be invoked when report is available
     if (!tuh_hid_receive_report(dev_addr, instance))
     {
-        kbd_diag_rxerr_count++;
         printf("Error: cannot request to receive report\r\n");
     }
 }
@@ -130,7 +117,6 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance, uint8_t const* desc_re
 // Invoked when device with hid interface is un-mounted
 void tuh_hid_umount_cb(uint8_t dev_addr, uint8_t instance)
 {
-    kbd_diag_umount_count++;
     printf("HID device address = %d, instance = %d is unmounted\r\n", dev_addr, instance);
 }
 
@@ -160,7 +146,6 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
     // continue to request to receive report
     if (!tuh_hid_receive_report(dev_addr, instance))
     {
-        kbd_diag_rxerr_count++;
         printf("Error: cannot request to receive report\r\n");
     }
 }
@@ -187,7 +172,6 @@ void toggle_kana_mode() {
 
 static void process_kbd_report(hid_keyboard_report_t const* report) {
     static uint8_t last_keycode = 0;
-    kbd_diag_rx_count++; //レポート到達 (キー押下/解放イベントのたびに増える。アイドル時はNAKのため増えないのが正常)
 
     //------------- example code ignore control (non-printable) key affects -------------//
     if (is_deep_sleeping) {

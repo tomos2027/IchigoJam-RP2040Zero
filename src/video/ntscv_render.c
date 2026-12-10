@@ -77,7 +77,7 @@ void ntscv_clear_text(void)
 /*---- 基本ヘルパ ----*/
 
 /* 偶数個のサンプルを32ビット書き込み×2サンプルで埋める (書込回数半減)。
-   909サンプル/行では2バイト整列から始まる行がある (M0+は非整列32bitストアで
+   奇数サンプル/行のプリセットでは2バイト整列から始まる行がある (M0+は非整列32bitストアで
    HardFaultする) ため、先頭を16bitでずらしてから32bitペアで埋める */
 static inline void __not_in_flash_func(fill_samples)(uint16_t *dst, int n, uint16_t v)
 {
@@ -102,8 +102,8 @@ static inline void __not_in_flash_func(fill_samples)(uint16_t *dst, int n, uint1
    with_burst=true なら規格どおりブリーズウェイ8サンプル後に
    9周期のカラーバーストを置く (カラーモードとテストパターン1で使用)。
    バースト [2,1,2,3] は旧ドライバ (実機カラー実績あり) と同一。
-   909サンプル/ライン (227.25周期。ラインごとの位相進みは小さいため実用上
-   全ラインでほぼ同じ位相として扱える) */
+   S_Dは910サンプル/ライン (227.5周期) のため、ラインごとにバースト位相が
+   180°交互となる。その他のプリセットは909サンプル (227.25周期)。 */
 static void __not_in_flash_func(emit_head)(uint16_t *dst, bool with_burst)
 {
     fill_samples(dst, NTSCV_H_SYNC_SAMPLES, NTSCV_LEVEL_SYNC);
@@ -378,7 +378,7 @@ static void __not_in_flash_func(render_color_text)(uint16_t *w, int l)
         uint8_t bits = ntscv_font[code[i] * 8 + fline];
         const uint32_t *fg = ntscv_palette[attr[i] & 15];
         const uint32_t *bg = ntscv_palette[(attr[i] >> 4) & 15];
-        /* 909サンプル/行では2バイト整列の行があるためM0+の非整列32bitストア
+        /* 奇数サンプル/行のプリセットでは2バイト整列の行があるためM0+の非整列32bitストア
            (HardFault) を避ける: 整列時は32bit、非整列時は16bit×2で書く */
         if (((uintptr_t)w & 2) == 0) {
             for (int j = 0; j < 4; j++) {
@@ -418,7 +418,7 @@ static void __not_in_flash_func(render_color_graph)(uint16_t *w, int l)
     const uint8_t *attr = ntscv_vram_attrs + row * NTSCV_COLOR_COLS;
     const uint8_t *gline = ntscv_vram_graph + l * NTSCV_GRAPH_COLS;
     uint32_t *w32 = (uint32_t *)w;
-    /* 非整列行 (909サンプル/行の奇数ライン) でもM0+のHardFaultを避けるため
+    /* 奇数サンプル/行のプリセットの非整列行でもM0+のHardFaultを避けるため
        16bit×2で書く。整列は1ドット=8バイトの書込みで変化しないため、
        ライン先頭で1回だけ判定する */
     int aligned = (((uintptr_t)w32 & 2) == 0);
@@ -505,7 +505,7 @@ static inline void __not_in_flash_func(put_pair)(uint16_t *dst, uint32_t v)
 /* パターン1: 上位7バー (各96サンプル=24搬送波周期) + 下位グレースケール8段 */
 static void __not_in_flash_func(render_bars)(uint16_t *w, int l)
 {
-    /* 909サンプル/行では2バイト整列の行があるため put_pair (16bit×2) で書く
+    /* 奇数サンプル/行のプリセットでは2バイト整列の行があるため put_pair (16bit×2) で書く
        (テストパターン用途のため速度は問わない) */
     if (l < NTSCV_FIELD_ACTIVE_LINES - 27) {
         for (int bar = 0; bar < 7; bar++) {

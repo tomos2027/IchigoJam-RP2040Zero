@@ -10,19 +10,7 @@ STATIC void exec(char* s) {
     _g.screen_insertmode = 1;
     _g.key_flg_esc = 0;
     screen_showCursor(0);
-    //停滞診断: exec (コマンド実行) が1秒以上かかったら時間とコマンド名を出力する
-    //(LIST等のページ待ち合計の可視化。1秒未満は通常のため無出力)
-    uint64_t ex_t0 = time_us_64();
     int res = basic_execute(s);
-    uint32_t ex_el = (uint32_t)(time_us_64() - ex_t0);
-    if (ex_el >= 1000000) {
-        diag_log_hex("[EXECLONG] ms=", ex_el / 1000);
-        diag_log(" cmd='");
-        for (int i = 0; i < 8 && s[i]; i++) {
-            uart_putc_raw(uart0, s[i]);
-        }
-        diag_log("'");
-    }
     if (_g.cursory == -1)
         _g.cursory = 0;
     if (res == BASIC_RESULT_EXECUTE && !noresmode) {// stop, exec, edit, err
@@ -50,8 +38,7 @@ static uint32_t ram_vtable[64] __attribute__((aligned(256)));
 //ほとんど増えていなければCPU全体 (割込み込み) が止まっている
 volatile uint32_t diag_usb_ticks = 0;
 volatile uint32_t diag_timer_ticks = 0;
-volatile uint32_t diag_stage = 4; //init.hのtimer()から停滞観測するため非static
-volatile uint64_t diag_main_us = 0; //mainループ最終更新時刻 (timer()の[M60]停滞観測用)
+static volatile uint32_t diag_stage = 4;
 
 int main() {
     //最初のirq_set_exclusive_handlerより前に実行する (SDKは現在のVTOR先へハンドラを書込むため)
@@ -67,7 +54,6 @@ int main() {
     video_output_init();
     ichigojam_init();
     led_builtin_boot_blink();   // 起動完了: 内蔵WS2812を緑で1回点滅して消灯
-    dh_led_selftest();          // [DH]と同じ経路を黄色2回点滅で検証 (LED非点滅診断の信頼性確認)
 
     char* linebuf = (char*)ram + OFFSET_RAM_LINEBUF;
     if (*linebuf) {
@@ -112,7 +98,6 @@ int main() {
             diag_log_hex(" cxy=", (uint32_t)((uint8_t)_g.cursorx | ((uint8_t)_g.cursory << 8)));
         }
         stall_prev = stall_now;
-        diag_main_us = stall_now; //timer()の[M60]停滞観測用
         diag_stage = 4;
         if (_g.sleepflg) {
             _g.sleepflg = 0;
@@ -129,9 +114,9 @@ int main() {
                 exec("LRUN");
             }
         }
-screen_showCursor(1);
-    // IJB_random(1);  // 不要な除算オーバーヘッド (% 1は常に0) 。削除でmain loopの反復が高速化
-    diag_stage = 1;
+        screen_showCursor(1);
+        IJB_random(1);
+        diag_stage = 1;
         int ch = key_getKey();
         if (ch <= 0) {
             continue;
