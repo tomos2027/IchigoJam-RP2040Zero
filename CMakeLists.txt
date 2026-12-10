@@ -41,8 +41,9 @@ add_executable(IchigoJam_RP2040Zero
 	src/video/ntscv_render.c
 )
 
-# WS.LED (WS2812B) はPIOで波形を生成する (CPUの長時間割込み禁止を避ける)
+# WS.LED (WS2812B) / HC595 (74HC595) はPIOで波形を生成する
 pico_generate_pio_header(IchigoJam_RP2040Zero ${CMAKE_CURRENT_LIST_DIR}/src/ws2812.pio)
+pico_generate_pio_header(IchigoJam_RP2040Zero ${CMAKE_CURRENT_LIST_DIR}/src/hc595.pio)
 
 # SCRATCH_Y (core0スタック領域) を16KBに拡大 (複雑な式のスタック溢れ対策、IchigoJam_Pのmemmapと同じ)
 pico_set_linker_script(IchigoJam_RP2040Zero ${CMAKE_CURRENT_LIST_DIR}/memmap_ichigojam_p.ld)
