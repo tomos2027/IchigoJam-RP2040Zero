@@ -741,6 +741,37 @@ HC595.CLEAR               ' 設定済みbits分の出力を0にする
 100 HC595.OUT [0],4       ' 4段に配列内容を出力
 ```
 
+### 7.14 MCP23017 (I2C 16bit I/Oエキスパンダ)
+
+> **詳細なリファレンスは [docs/MCP23017_JA.md](docs/MCP23017_JA.md) を参照してください** (配線・レジスタ一覧・使用例)。
+
+I2C接続の **MCP23017** で、Port A (GPA0-GPA7) とPort B (GPB0-GPB7) の
+16本のデジタル入出力を制御します (GP4=SDA/GP5=SCL、他のI2C機器とバス共有)。
+
+```
+MCP.SETUP address{,bank}   ' I2Cアドレス #20-#27、BANK 0/1 (省略時0、SETUP必須)
+MCP.DIR port,direction     ' port 0=A/1=B、directionの各bit 0=出力/1=入力
+MCP.OUT port,value         ' OLATへvalueの下位8bitを書込み
+value = MCP.IN(port)       ' GPIOを読込み (0-255、I2C失敗時=-1)
+MCP.INIT register,value    ' 現在のBANK配置のレジスタへ直接書込み
+```
+
+- VDD=3.3V、/RESET=3.3V、GND共通で接続し、A0-A2でアドレスを設定してください
+- `CLV` 後は再度SETUPが必要です (IODIR/OLATはチップ内に残ります)
+- `MCP.INIT` は内部プルアップ (GPPU) などの拡張設定用です
+  (BANK=0で `MCP.INIT #0C,#FF` はPort Aを全て内部プルアップ)
+
+```bas
+10 MCP.SETUP #20
+20 MCP.DIR 0,0             ' Port Aを全て出力
+30 FOR I=0 TO 7
+40 MCP.OUT 0,1<<I:WAIT 10  ' GPA0-GPA7を順にHIGH
+50 NEXT
+60 MCP.OUT 0,0
+70 MCP.DIR 1,#FF           ' Port Bを全て入力
+80 ?HEX$(MCP.IN(1))
+```
+
 ## 8. トラブルシューティング
 
 | 症状 | 原因と対処 |

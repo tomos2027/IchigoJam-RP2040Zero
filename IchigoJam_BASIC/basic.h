@@ -487,6 +487,12 @@ S_INLINE void command_hc595_out(); // HC595.OUT value (全出力一括更新、b
 S_INLINE void command_hc595_pin(); // HC595.PIN n,value (出力nだけ0/1更新)
 S_INLINE void command_hc595_clear(); // HC595.CLEAR (全出力消灯)
 void hc595_reset(void); // 既定ピン・8bit・全消灯へ戻す (ext_hc595.h)
+S_INLINE void command_mcp_setup(); // MCP.SETUP address{,bank} (MCP23017 I2CアドレスとBANK設定)
+S_INLINE void command_mcp_dir(); // MCP.DIR port,direction (port 0=A/1=B、bit 0=出力/1=入力)
+S_INLINE void command_mcp_out(); // MCP.OUT port,value (OLATへ下位8bitを書込み)
+S_INLINE int func_mcp_in(); // MCP.IN(port) (GPIO読込み、I2C失敗=-1)
+S_INLINE void command_mcp_init(); // MCP.INIT register,value (レジスタ直接書込み)
+void mcp23017_reset(void); // アドレスを既定へ戻しSETUP必須状態へ (ext_mcp23017.h)
 S_INLINE void command_ns_scroll(int oscillate); // NEOSCROLL.SCROLL/OSCILLATE (コマンド形式)
 S_INLINE int func_ns_scroll(int oscillate); // NEOSCROLL.SCROLL/OSCILLATE (関数形式: 周期完了で1)
 S_INLINE int func_ns_x(); // NEOSCROLL.X() → 現在のスクロールX位置
@@ -534,6 +540,7 @@ static void basic_clearVars() {
 	neo_data_reset(); // NEO専用バッファをクリアし、NEO.BRIGHTNESSを255へ戻す
 	pca9685_reset(); // PCA9685アドレスを既定 (#40) へ戻しSETUP必須状態へ
 	hc595_reset(); // HC595を既定ピン・8bit・全消灯へ戻す
+	mcp23017_reset(); // MCP23017アドレスを既定 (#20) へ戻しSETUP必須状態へ
 }
 S_INLINE void basic_init() {
 	basic_clearVars();
@@ -750,6 +757,10 @@ int basic_execute(char* commandline) {
 			case TOKEN_HC595_OUT:	command_hc595_out();						break; // HC595.OUT value
 			case TOKEN_HC595_PIN:	command_hc595_pin();						break; // HC595.PIN n,value
 			case TOKEN_HC595_CLEAR:	command_hc595_clear();					break; // HC595.CLEAR
+			case TOKEN_MCP_SETUP: command_mcp_setup();						break; // MCP.SETUP address{,bank}
+			case TOKEN_MCP_DIR:	command_mcp_dir();							break; // MCP.DIR port,direction
+			case TOKEN_MCP_OUT:	command_mcp_out();							break; // MCP.OUT port,value
+			case TOKEN_MCP_INIT: command_mcp_init();						break; // MCP.INIT register,value
 			case TOKEN_NSCROLL_SCROLL: command_ns_scroll(0);				break; // NEOSCROLL.SCROLL (コマンド兼関数)
 			case TOKEN_NSCROLL_OSCILLATE: command_ns_scroll(1);				break; // NEOSCROLL.OSCILLATE (コマンド兼関数)
 			default:
@@ -1858,6 +1869,8 @@ static int16 token_expression5() {
 			return func_ns_x(); // NEOSCROLL.X()
 		case TOKEN_NSCROLL_Y:
 			return func_ns_y(); // NEOSCROLL.Y()
+		case TOKEN_MCP_IN:
+			return func_mcp_in(); // MCP.IN(port) (MCP23017 GPIO読込み)
 		default: {
 			command_error(ERR_SYNTAX_ERROR);
 			break;

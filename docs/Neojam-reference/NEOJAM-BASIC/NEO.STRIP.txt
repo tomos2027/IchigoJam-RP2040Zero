@@ -17,7 +17,7 @@ NEO.STRIP 0,7,"R"
 <s>〜<e> (両端含む) を一括設定します。
 <s> < 0、<e> < <s>、<e> ≥ LED 数は Illegal argument です。
 色の指定形式は NEO.PIXEL と同じ
-(R,G/B 個別・RGB555 パック色・色記号文字列)。
+(R,G,B 個別・RGB555 パック色・色記号文字列)。
 <disable> に 1 を指定すると書込みのみで送信しない。
 NEO.SETUP・NEO.PIXEL も参照して下さい。
 詳細は docs/NEO_JA.md を参照して下さい。

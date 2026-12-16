@@ -1010,7 +1010,9 @@ S_INLINE void command_ns_show() {
 //NEOSCROLL.LIMITS x1{,x2}{,y1}{,y2} — スクロール範囲 (窓オフセットの範囲。省略時は現状維持)
 S_INLINE void command_ns_limits() {
     int x1 = ns_lx1, x2 = ns_lx2, y1 = ns_ly1, y2 = ns_ly2;
-    if (token_getCode() == TOKEN_COMMA) {
+    Token t; Token_get(t);
+    if (t.code != TOKEN_NULL && t.code != TOKEN_ELSE) {
+        token_back();
         x1 = token_expression();
         IJB_ERR_CHK();
         if (token_getCode() == TOKEN_COMMA) {

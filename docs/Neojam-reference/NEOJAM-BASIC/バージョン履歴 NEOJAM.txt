@@ -146,3 +146,18 @@
 ・HC595.SETUP のbitsを8の倍数で8-64 (1-8段) に拡張
   (HC595.PIN/CLEARで多段を操作可。スカラーOUTは下位16bitのみ)。
   CLV/起動時の全消灯は最大8段 (64bit) 分。
+
+・MCP.SETUP/DIR/OUT/IN()/INIT を追加 (MCP23017 I2C 16bit
+  I/Oエキスパンダ制御)。アドレス #20-#27、IOCON.BANK 0/1、
+  Port A/Bの方向設定・8bit出力・8bit入力・レジスタ直接設定に対応。
+  MCP.IN() はI2C失敗時=-1。docs/MCP23017_JA.md・NEOJAM-BASIC/
+  MCP.txt 新規、MANUAL 7.14節・リファレンスHTML・README追記。
+
+・WS.LED を IchigoJam 標準仕様 (OUT1=GP8固定、配列[0]からGRB、
+  WS.LED n{,repeat}) へ戻し、拡張 WS.MODE/PUT/MATRIX/XY/SETUP/
+  BRIGHTNESS を削除。NEO.BRIGHTNESS は NEO系専用の独立命令として維持。
+・NEOSCROLL.LIMITS x1{,x2}{,y1}{,y2} が引数を設定せず無視される
+  問題を修正 (引数省略時のみ現状維持)。
+・NEOJAM-BASIC の全記事を現行実装と照合。HC595.txt を追加し、
+  I2CR/I2CWの7bitアドレス表記、DAC構文、VER/POSの拡張引数、
+  CLVの周辺状態リセット等を補正。

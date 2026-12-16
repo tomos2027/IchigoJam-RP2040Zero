@@ -48,6 +48,10 @@ NEOJAM は単一プラットフォームのため、
 - `RGB` NTSC カラー表示用の RGB332 関数
 - `PCA9685.*` I2C 接続の 16 チャンネル PWM ドライバ制御
   (サーボ 16 個・LED 調光 16ch。詳細は docs/PCA9685_JA.md)
+- `HC595.*` 74HC595 シフトレジスタ制御 (`SETUP`/`OUT`/`PIN`/`CLEAR`。
+  詳細は docs/HC595_JA.md)
+- `MCP.*` MCP23017 (I2C 16bit I/Oエキスパンダ) 制御
+  (`SETUP`/`DIR`/`OUT`/`IN()`/`INIT`。詳細は docs/MCP23017_JA.md)
 - `DISTANCE(trig,echo)` HC-SR04 超音波距離センサ (cm 単位)
 - `IR.IN` / `IR.OUT` NEC 赤外線の受信・送信 (4K 版拡張)
 - `ENV.IN` 環境センサー (AHT20+BMP280、4K 版拡張)

@@ -13,6 +13,7 @@ IchigoJam BASIC 1.6.1 (4K版) ベースです。
 - NEOJAM リポジトリ: https://github.com/tomos2027/IchigoJam-RP2040Zero
   - ユーザーマニュアル: MANUAL_JA.md
   - NEO.*/NEOSCROLL.* 詳細リファレンス: docs/NEO_JA.md
+  - MCP23017 (MCP.*) 詳細リファレンス: docs/MCP23017_JA.md
   - NTSC映像信号仕様: docs/ntsc_video_spec.md
 
 元となったリファレンス:

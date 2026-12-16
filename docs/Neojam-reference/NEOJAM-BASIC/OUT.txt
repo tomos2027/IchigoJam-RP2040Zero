@@ -24,7 +24,7 @@ NEOJAM の OUT 端子と GPIO の対応は次のとおりです。
     OUT4  GP11 (SD カード MOSI と共有)
     OUT5  GP12
     OUT6  GP13
-    OUT7  GP2  (LED と共通)
+    OUT7  GP2  (NEO ポート 8 と共通)
     OUT8  GP27 (IN1 に切り替えた端子)
     OUT9  GP26 (IN2 に切り替えた端子)
     OUT10 GP6  (IN3・SD カード CS に切り替えた端子)

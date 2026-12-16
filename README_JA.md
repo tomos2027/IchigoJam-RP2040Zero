@@ -15,6 +15,7 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 - **NEO.* / NEOSCROLL.***: Annex WiFi互換のNeoPixel制御。`NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` (RGB555パック色・`NEO.RGB()`等の色関数付き)、`NEO.BRIGHTNESS n` (0-255)、8x8ドットマトリクスへのテキスト表示・スクロール (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
 - **`PCA9685.*`**: I2C接続の16チャンネルPWMドライバ (PCA9685) 制御。サーボ16個やLED調光16ch (`PCA9685.SETUP`/`SETFREQ`/`PWM`、詳細は docs/PCA9685_JA.md)
 - **`HC595.*`**: 74HC595シフトレジスタ制御。3本の信号線で8/16出力を追加 (`HC595.SETUP`/`OUT`/`PIN`/`CLEAR`、詳細は docs/HC595_JA.md)
+- **`MCP.*`**: MCP23017 (I2C 16bit I/Oエキスパンダ) 制御。Port A/Bの入出力方向・出力・入力・レジスタ直接設定 (`MCP.SETUP`/`DIR`/`OUT`/`IN()`/`INIT`、詳細は docs/MCP23017_JA.md)
 - **`LED 1`/`LED 0` は基板内蔵WS2812 (GP16)** — 1 で光度半分の赤色点灯、0 で消灯。GP16 は起動表示・エラー診断にも使用。外部テープは標準 `WS.LED` のOUT1 (GP8) または `NEO.SETUP` の選択ポートを使用
 - **裏面パッド (GP17-25) は未使用** — すべての機能が側面エッジパッドで完結
 
@@ -48,7 +49,7 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 | **IN2** | GP26 | | **ADC0** アナログ入力可 |
 | **IN1** | GP27 | | **ADC1** アナログ入力可 |
 | **BTN** | GP28 | | **ADC2**、ボタン→GND (内部プルアップ) |
-| I2C0 SDA/SCL | GP4/5 | | 外部EEPROM、ENV.IN |
+| I2C0 SDA/SCL | GP4/5 | | 外部EEPROM、ENV.IN、EJ OLED、PCA9685、MCP23017 |
 | UART TX/RX | GP0/1 | | 115200bps |
 
 > **SDON中の共有ピン**: OUT1(GP8)、OUT3(GP10)、OUT4(GP11)、IN3(GP6)、IN4(GP7) はSDカード通信に使用されます。`OUT`/`PWM`/`WS.LED`/`IR.IN` コマンドの該当ポートは自動的にブロックされます。`SDOFF` でピンがI/O状態に復帰します。
@@ -109,7 +110,7 @@ cmake --build build
 ## スペック
 | 項目 | 値 |
 |---|---|
-| BASIC | IchigoJam BASIC 1.6.1 (4K版、配列[0..357]、標準 `WS.LED`/`NEO.*`/`NEOSCROLL.*`/`NEO.BRIGHTNESS`/`RGB()`/`PCA9685.*`/`DISTANCE()`) |
+| BASIC | IchigoJam BASIC 1.6.1 (4K版、配列[0..357]、標準 `WS.LED`/`NEO.*`/`NEOSCROLL.*`/`NEO.BRIGHTNESS`/`RGB()`/`PCA9685.*`/`MCP.*`/`DISTANCE()`) |
 | `VER()` / `VER(1)` | 16130 / 8 (RP2040) |
 | クロック | 157.5MHz (NTSC 525ライン/60.0716Hz駆動、VREG 1.20V) |
 | 音声 | BEEP/PLAY単声 (PWM方形波) + 多声最大3声 (AY-3-8910互換PSGエミュ) |

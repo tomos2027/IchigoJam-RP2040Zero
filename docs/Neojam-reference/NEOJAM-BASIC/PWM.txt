@@ -32,7 +32,7 @@ OUT1/OUT2・OUT3/OUT4・OUT5/OUT6 はそれぞれ同じ
 PWM スライスを共有しています。同じペア内の一方の
 PWM 命令で <パルス周期> を変更すると、もう一方の
 周期も変わります (デューティは各ピン独立です)。
-SOUND (GP14) と LED (GP2) は OUT ポートと
+SOUND (GP14) と内蔵 LED (GP16) は OUT ポートと
 PWM スライスを共有しません。
 
 SDON 中は SD カードと共有する OUT1・OUT3・OUT4 への

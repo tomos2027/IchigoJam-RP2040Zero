@@ -13,6 +13,7 @@ A port of IchigoJam BASIC 1.6.1 (4K version) for the **Waveshare RP2040-Zero** b
 - **NEO.* / NEOSCROLL.***: Annex WiFi-compatible NeoPixel commands — `NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` with RGB555 packed colors and color functions (`NEO.RGB()` etc.), `NEO.BRIGHTNESS n` (0-255), plus text rendering and scrolling on 8x8 dot-matrix panels (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
 - **`PCA9685.*`**: I2C 16-channel PWM driver (PCA9685) control — 16 servos or 16-channel LED dimming (`PCA9685.SETUP`/`SETFREQ`/`PWM`, see docs/PCA9685_JA.md)
 - **`HC595.*`**: 74HC595 shift register control — add 8/16 outputs with 3 signal wires (`HC595.SETUP`/`OUT`/`PIN`/`CLEAR`, see docs/HC595_JA.md)
+- **`MCP.*`**: MCP23017 I2C 16-bit I/O expander control — Port A/B direction, output, input, and direct register access (`MCP.SETUP`/`DIR`/`OUT`/`IN()`/`INIT`, see docs/MCP23017_JA.md)
 - **`LED 1`/`LED 0` controls the onboard WS2812 (GP16)** — 1 = half-brightness red, 0 = off. GP16 is also used for boot blink and error diagnostics. External strips can use standard `WS.LED` on OUT1/GP8 or `NEO.SETUP` on its selectable ports
 - **No back-pad pins (GP17-25) are used** — all functions on side edge pads
 
@@ -46,7 +47,7 @@ A port of IchigoJam BASIC 1.6.1 (4K version) for the **Waveshare RP2040-Zero** b
 | **IN2** | GP26 | | **ADC0** analog |
 | **IN1** | GP27 | | **ADC1** analog |
 | **BTN** | GP28 | | **ADC2** |
-| I2C0 SDA/SCL | GP4/5 | | external EEPROM, ENV.IN |
+| I2C0 SDA/SCL | GP4/5 | | external EEPROM, ENV.IN, EJ OLED, PCA9685, MCP23017 |
 | UART TX/RX | GP0/1 | | 115200bps |
 
 > **WS2812 note**: standard `WS.LED n[,repeat]` outputs on **OUT1/GP8** and is blocked while SDON. For other outputs, use `NEO.SETUP` (port 0=GP16, 7=GP15, 8=GP2). A 5V WS2812 strip requires a level shifter (e.g. 74AHCT125) and a common GND with a separate 5V supply. `WS.LED` data order is **GRB** in array `[0]` onward.
