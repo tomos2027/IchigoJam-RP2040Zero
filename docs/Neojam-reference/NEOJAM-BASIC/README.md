@@ -38,19 +38,14 @@ NEOJAM は単一プラットフォームのため、
 
 ### NEOJAM 固有コマンド・拡張
 
-- `WS.LED` ポート選択式 (0=基板内蔵 WS2812 (GP16)・1-6=OUT1-6・
-  7=外部 WS2812 (GP15)・8=LED (GP2)・9-11=OUT9-11)、PIO 駆動
-- `WS.MODE` / `WS.PUT` / `RGB` WS2812 NeoMatrix 対応
-  (ピクセル格納モード 0-3・オフセット、8KB 専用バッファ、RGB332 関数)
-- `WS.SETUP` WS.LED の LED 数上限・オフセット・出力信号反転
-- `WS.BRIGHTNESS` (別名 `NEO.BRIGHTNESS`) WS2812 送信時の全体輝度
-  (0-255、255=等倍。プログラムの色指定を変更せず全ポートを一括減光、
-  消費電力も約比例で削減)
-- `WS.MATRIX` / `WS.XY` x,y 座標でマトリックス描画
-  (8x8 / 5x5、ジグザグ配線・左右/上下反転、R,G,B 0-255)
+- `WS.LED n[,repeat]` IchigoJam 標準仕様 (OUT1=GP8 固定、配列先頭から
+  GRB 3 要素/LED、PIO 駆動、最大 119 LED)
+- `NEO.BRIGHTNESS` NEO.* / NEOSCROLL.SHOW 送信時の全体輝度
+  (0-255、255=等倍。標準 WS.LED には適用しない)
 - `NEO.*` / `NEOSCROLL.*` Annex WiFi 互換の WS2812 ストリップ・
-  ドットマトリクス制御 (RGB555 色関数・カスタムモジュール寸法対応。
-  詳細は docs/NEO_JA.md)
+  ドットマトリクス制御 (ポート 0-11、8KB 専用バッファ、RGB555 色関数・
+  カスタムモジュール寸法対応。詳細は docs/NEO_JA.md)
+- `RGB` NTSC カラー表示用の RGB332 関数
 - `PCA9685.*` I2C 接続の 16 チャンネル PWM ドライバ制御
   (サーボ 16 個・LED 調光 16ch。詳細は docs/PCA9685_JA.md)
 - `DISTANCE(trig,echo)` HC-SR04 超音波距離センサ (cm 単位)

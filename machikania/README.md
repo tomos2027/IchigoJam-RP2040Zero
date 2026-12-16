@@ -37,7 +37,7 @@ VIDEO 80
 |---|---|---|
 | bit0 | GP0 | UART TX |
 | bit1 | GP1 | UART RX |
-| bit2 | GP2 | OUT7 / WS.LED8 |
+| bit2 | GP2 | OUT7 / NEOポート8 |
 | bit3 | GP4 | I2C SDA |
 | bit4 | GP5 | I2C SCL |
 | bit5 | GP7 | SD カード検出（入力） |
@@ -45,7 +45,7 @@ VIDEO 80
 | bit7 | GP12 | OUT5 |
 | bit8 | GP13 | OUT6 / PWM2 |
 | bit9 | GP14 | SOUND OUT |
-| bit10 | GP15 | WS.LED7 |
+| bit10 | GP15 | NEOポート7 |
 | bit11 | GP16 | 基板内蔵 WS2812 |
 | bit12 | GP26 | IN2 / ADC0 |
 | bit13 | GP27 | IN1 / ADC1 |

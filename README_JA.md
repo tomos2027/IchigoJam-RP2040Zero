@@ -11,11 +11,11 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 - **SDカード**: [GivetakeJam_P](https://github.com/Canon-boy4/ichigojam-firm/tree/rp2350-16130) 準拠の**共有ピン方式** (GP6/7/8/10/11、SDON中は該当OUT/INポートをブロック)
 - **アスキー形式 `SAVE n,1` → `Pnnn.BAS` (UTF-8)** でPC連携可
 - **ANA() アナログ入力対応** (IN1=GP27/ADC1、IN2=GP26/ADC0、BTN=GP28/ADC2)
-- **WS2812 NeoMatrix**: `WS.MODE`/`WS.PUT`/`RGB()` に加え、`WS.MATRIX w,h` と `WS.XY x,y,R,G,B` で8x8/5x5パネルへx,y座標で描画 (ジグザグ配線・左右/上下反転対応)。`WS.SETUP n,offset,invert` でLED数上限・オフセット・出力信号の反転 (逆相ドライバ駆動用) を設定
-- **NEO.* / NEOSCROLL.***: Annex WiFi互換のNeoPixel制御。`NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` (RGB555パック色・`NEO.RGB()`等の色関数付き) と、8x8ドットマトリクスへのテキスト表示・スクロール (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
+- **WS2812**: IchigoJam標準の `WS.LED n[,repeat]` (OUT1=GP8固定)。配列 `[0]` からGRB順・1 LEDにつき3要素で色を指定
+- **NEO.* / NEOSCROLL.***: Annex WiFi互換のNeoPixel制御。`NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` (RGB555パック色・`NEO.RGB()`等の色関数付き)、`NEO.BRIGHTNESS n` (0-255)、8x8ドットマトリクスへのテキスト表示・スクロール (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
 - **`PCA9685.*`**: I2C接続の16チャンネルPWMドライバ (PCA9685) 制御。サーボ16個やLED調光16ch (`PCA9685.SETUP`/`SETFREQ`/`PWM`、詳細は docs/PCA9685_JA.md)
 - **`HC595.*`**: 74HC595シフトレジスタ制御。3本の信号線で8/16出力を追加 (`HC595.SETUP`/`OUT`/`PIN`/`CLEAR`、詳細は docs/HC595_JA.md)
-- **`LED 1`/`LED 0` は基板内蔵WS2812 (GP16)** — 1 で光度半分の赤色点灯、0 で消灯。**`WS.LED 8,n` は GP2** (WS2812)、**`WS.LED 7,n` は GP15** (外部WS2812)。GP16 は起動表示・エラー診断にも使用
+- **`LED 1`/`LED 0` は基板内蔵WS2812 (GP16)** — 1 で光度半分の赤色点灯、0 で消灯。GP16 は起動表示・エラー診断にも使用。外部テープは標準 `WS.LED` のOUT1 (GP8) または `NEO.SETUP` の選択ポートを使用
 - **裏面パッド (GP17-25) は未使用** — すべての機能が側面エッジパッドで完結
 
 ## 対応基板
@@ -34,7 +34,7 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 | **NTSC映像** | **GP3** | | 75Ω+560pF回路→映像入力 |
 | **SD CS** | **GP6** | **IN3と共有** | SDカードのDAT3/CS |
 | **SD検出** | **GP7** | **IN4と共有** | カード検出 (CD端子→LOW=挿入) |
-| **SD MISO** | **GP8** | **OUT1と共有** | SDカードのDAT0 |
+| **SD MISO** | **GP8** | **OUT1と共有** | SDカードのDAT0。SDOFF時は標準 `WS.LED n[,repeat]` |
 | OUT2 | GP9 | | |
 | **SD CLK** | **GP10** | **OUT3と共有** | SDカードのCLK |
 | **SD MOSI** | **GP11** | **OUT4と共有** | SDカードのCMD |
@@ -42,9 +42,9 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 | **OUT6** | **GP13** | | (IchigoJam_PのGP21から変更) |
 | **SOUND** | **GP14** | | BEEP/PLAY/SOUND (単声PWM / 多声PSGエミュ) (IchigoJam_PのGP20から変更) |
 | **LED** | **GP16** | 基板実装 | `LED 1`/`LED 0` — 内蔵WS2812を光度半分の赤で点灯/消灯 |
-| **OUT7 / WS.LED 8** | **GP2** | 側面パッド | `OUT 7,n`、`WS.LED 8,n` (WS2812) |
-| **WS.LED 7** | **GP15** | 側面パッド | 外部WS2812のデータ出力 |
-| (内蔵WS2812) | GP16 | 基板実装 | 起動1回緑点滅、`WS.LED 0,n`、エラー時赤高速点滅 |
+| **OUT7 / NEOポート8** | **GP2** | 側面パッド | `OUT 7,n`、`NEO.SETUP 8,...` (WS2812) |
+| **NEOポート7** | **GP15** | 側面パッド | 外部WS2812のデータ出力 (`NEO.SETUP 7,...`) |
+| (内蔵WS2812) | GP16 | 基板実装 | 起動1回緑点滅、`LED`、NEOポート0、エラー時赤高速点滅 |
 | **IN2** | GP26 | | **ADC0** アナログ入力可 |
 | **IN1** | GP27 | | **ADC1** アナログ入力可 |
 | **BTN** | GP28 | | **ADC2**、ボタン→GND (内部プルアップ) |
@@ -53,9 +53,9 @@ IchigoJam BASIC 1.6.1 (4K版) の **Waveshare RP2040-Zero** (RP2040) 移植・**
 
 > **SDON中の共有ピン**: OUT1(GP8)、OUT3(GP10)、OUT4(GP11)、IN3(GP6)、IN4(GP7) はSDカード通信に使用されます。`OUT`/`PWM`/`WS.LED`/`IR.IN` コマンドの該当ポートは自動的にブロックされます。`SDOFF` でピンがI/O状態に復帰します。
 
-> **WS2812の注意**: `WS.LED 0,n` は **GP16内蔵**、`WS.LED 7,n` の出力は **GP15**、`WS.LED 8,n` は **GP2 (3.3V論理)** です。5V駆動のWS2812テープはVIHが約3.5Vのため、**74AHCT125等のレベルシフタ**とGND共通・5V別電源が必要です。データ順は **GRB** です。
+> **WS2812の注意**: 標準 `WS.LED n[,repeat]` は **OUT1 (GP8) 固定**で、SDON中はブロックされます。他の出力先は `NEO.SETUP` (ポート0=GP16、7=GP15、8=GP2) を使います。5V駆動のWS2812テープはVIHが約3.5Vのため、**74AHCT125等のレベルシフタ**とGND共通・5V別電源が必要です。`WS.LED` のデータ順は配列 `[0]` から **GRB** です。
 >
-> 1LEDの動作確認 (赤): `CLV:LET[0],0,40,0:WS.LED 0,1` (GP16内蔵) / `WS.LED 7,1` (GP15) / `WS.LED 8,1` (GP2)
+> 1LEDの動作確認 (赤、OUT1=GP8): `CLV:LET[0],0,40,0:WS.LED 1`
 
 ## SDカードの使い方 (GivetakeJam_P準拠)
 ```
@@ -109,7 +109,7 @@ cmake --build build
 ## スペック
 | 項目 | 値 |
 |---|---|
-| BASIC | IchigoJam BASIC 1.6.1 (4K版、配列[0..357]、`WS.LED`/`WS.MODE`/`WS.PUT`/`WS.MATRIX`/`WS.XY`/`WS.SETUP`/`NEO.*`/`NEOSCROLL.*`/`RGB()`/`PCA9685.*`/`DISTANCE()`) |
+| BASIC | IchigoJam BASIC 1.6.1 (4K版、配列[0..357]、標準 `WS.LED`/`NEO.*`/`NEOSCROLL.*`/`NEO.BRIGHTNESS`/`RGB()`/`PCA9685.*`/`DISTANCE()`) |
 | `VER()` / `VER(1)` | 16130 / 8 (RP2040) |
 | クロック | 157.5MHz (NTSC 525ライン/60.0716Hz駆動、VREG 1.20V) |
 | 音声 | BEEP/PLAY単声 (PWM方形波) + 多声最大3声 (AY-3-8910互換PSGエミュ) |

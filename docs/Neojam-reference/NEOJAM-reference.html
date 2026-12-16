@@ -54,14 +54,14 @@ a {
 ベース: IchigoJam BASIC 1.6.1 (4K版) ／ 対象: <a href="https://github.com/tomos2027/IchigoJam-RP2040Zero">Waveshare RP2040-Zero版 NEOJAM</a> (RP2040・NTSCコンポジット出力専用)<br>
 ・プログラム領域 4096バイト、配列変数 [0]〜[357] の358個、内蔵フラッシュに25本保存 (0〜24)<br>
 ・映像は NTSC コンポジット (GP3、75Ω+560pF の外部回路経由) 専用。VIDEO 9/10 で 16 色カラー表示可。CPU は 157.5MHz 駆動<br>
-・基板内蔵 WS2812 (GP16) は起動・エラー表示と共用で WS.LED 0 でも制御可。外部 WS2812 は WS.LED 7 (GP15) または WS.LED 8 (GP2・OUT7兼用)<br>
+・標準 WS.LED は OUT1 (GP8) 固定。基板内蔵 WS2812 (GP16) は LED または NEOポート0、外部 WS2812 は NEO.SETUP でポート指定して制御<br>
 ・I2Cバスは GP4 (SDA) / GP5 (SCL)。<br>
 ・記法: { } で囲んだ引数は省略可。コマンドの後ろの / 〜 は読み方 (ふりがな)
 </div>
 
 <table>
 <tr><th>コマンド</th><th>解説</th><th>例</th></tr>
-<tr><td>LED 数 / エル・イー・ディー</td><td>基板内蔵WS2812 (GP16) を光度半分の赤色で点灯 (数≠0)・消灯 (数=0)。任意の色はWS.LED 0,n</td><td>LED 1</td></tr>
+<tr><td>LED 数 / エル・イー・ディー</td><td>基板内蔵WS2812 (GP16) を光度半分の赤色で点灯 (数≠0)・消灯 (数=0)。任意の色は NEO.SETUP 0,1 と NEO.PIXEL で制御</td><td>LED 1</td></tr>
 <tr><td>WAIT 数1{,数2} / ウェイト</td><td>数1の数だけ待つ（60で１秒）。マイナスの数を指定すると走査線分で待つ(-261でWAIT1と同じ時間)。省略できる数2に0を指定すると画面表示を止め低電力化して待つ。</td><td>WAIT 60</td></tr>
 <tr><td>: / コロン</td><td>コマンドを後ろに続けて書くときの区切り記号</td><td>WAIT 60:LED 1</td></tr>
 <tr><td>行番号 {コマンド} / ワン</td><td>1. 数は-32768から32767まで表記できる。 2. 行頭の1〜32767で指定された数は行番号として、コマンドと合わせて記録する。コマンドを省略するとその行を削除（16385以上は指定しないと表示しない）</td><td>10 LED1</td></tr>
@@ -200,18 +200,12 @@ a {
 <tr><td>SOUND 数1{,数2} / サウンド</td><td>PSGレジスタ (R0-R13) を直接操作する（AY-3-8910互換、最大3声。実行すると多声PSGモードへ移行。BEEP/単声PLAYはPWMトーンへ戻る。R0/R1=chA周波数、R2/R3=chB、R4/R5=chC、R6=ノイズ周期、R7=ミキサ、R8-10=chA-C音量、R11/R12=エンベロープ周期、R13=エンベロープ形状）</td><td>SOUND 8,15</td></tr>
 
 <tr class="sec"><th colspan="3">NEOJAM拡張 — WS2812B LED / NEO・NEOSCROLL / 赤外線</th></tr>
-<tr><td>WS.LED 数1{,数2{,数3}} / ダブリュー・エス・エル・イー・ディー</td><td>WS2812Bを光らせる（数1=ポート：0=基板内蔵WS2812 (GP16・起動/エラー表示と共用)、1-6=OUT1-6、7=外部WS2812 (GP15)、8=LED (GP2)、9-11=OUT9-11 (IN2/IN3/IN4・GP26/6/7)。数2=LED数、省略可、数3=繰り返し回数、省略可（リセットなし連続送信でテープ長分タイル状に繰り返し））。色データは配列の先頭から緑赤青 (GRB) の順 ([0]=G/[1]=R/[2]=B、2個目は[3]-[5]…)。PIO送信のため長いLEDテープでも表示やUSBキーボードが乱れない。最大119個 (配列[0]-[357])。SDON中は共有ピン (ポート1/3/4/10/11) への送信はブロック</td><td>[1]=40:WS.LED 1,8</td></tr>
+<tr><td>WS.LED 数1{,数2} / ダブリュー・エス・エル・イー・ディー</td><td>IchigoJam標準仕様でWS2812Bを光らせる（数1=LED数、数2=繰り返し回数、省略可。出力はOUT1=GP8固定。色データは配列の先頭から緑赤青 (GRB) の順 ([0]=G/[1]=R/[2]=B、2個目は[3]-[5]…)。リピートはリセットなし連続送信でテープ長分タイル状に繰り返す。PIO送信のため長いLEDテープでも表示やUSBキーボードが乱れない。最大119個 (配列[0]-[357])。SDON中はGP8がSD MISOと共有されるため送信をブロック</td><td>[1]=40:WS.LED 8</td></tr>
 <tr><td>IR.IN 数1,[n] / アイアール・イン</td><td>NEC赤外線リモコン (38kHz、HX1838など) の信号をポート数1 (1-4=IN1-4・GP27/26/6/7) で受信し、結果を配列[n]以降7個へ入れる（[n]-[n+3]=カスタム/データの各バイト、[n+4]=リピートフラグ (0/1)、[n+5]=エラーコード (0=成功)、[n+6]=モード (0=標準NEC/1=拡張NEC)。[n] と [n+1] の並びは標準NEC=下位/上位、拡張NEC=上位/下位 (表示順)。第2引数は [n] と n (括弧なし) の両形式可）。受信待ちの間プログラムは止まる。4.7kΩプルアップ不要 (内蔵)</td><td>IR.IN 1,[0]:?[0]</td></tr>
 <tr><td>IR.OUT 数1,数2{,数3} / アイアール・アウト</td><td>NEC赤外線をポート数1 (1-6=OUT1-6・GP8-13) から送信する（数2=16ビットデータ：上位8bit=カスタム (アドレス) / 下位8bit=コマンド。数3=繰り返し回数、省略可）。IR.OUT 数1,[n]{,数3} でIR.INの受信結果 ([n]-[n+6]) をそのまま再送する。キャリアは約38.46kHz (PWM高速モード)</td><td>IR.OUT 1,#FF00</td></tr>
-<tr><td>WS.MODE 数1{,数2} / ダブリュー・エス・モード</td><td>WS.LEDが読み込むピクセルデータの形式と開始位置を設定する（数1=モード 0-3：0=配列3要素/1px [o]=G/[o+1]=R/[o+2]=B (従来互換・既定)、1=RGB332 1px/要素、2=RGB332x2 2px/要素、3=専用バッファ (8KB・最大2730px、WS.PUTで書込み)。数2=オフセット (mode0-2: 配列インデックス0-357、mode3: バッファpx位置0-2729、省略時0)。設定はCLV実行時と起動時にモード0/オフセット0へ戻る。LED数はオフセット以降の残りピクセル数に自動切詰め。mode3では8x8=42フレーム/16x16=10フレーム分保存可）</td><td>WS.MODE 1,F*64</td></tr>
-<tr><td>WS.PUT 数1,数2,数3,数4 / ダブリュー・エス・プット</td><td>専用バッファ (WS.MODE 3) のピクセル数1 (0-2729) へR/G/B (数2-数4、各0-255) で1px書込みする（範囲外の色値はクランプ、idx範囲外はIllegal argument。バッファはGRB順で格納されWS.MODE 3のWS.LEDが直接送信。バッファはCLV実行時と起動時にクリア）</td><td>WS.PUT 0,255,0,0</td></tr>
-<tr><td>WS.MATRIX 数1,数2{,数3} / ダブリュー・エス・マトリックス</td><td>WS.XYでx,y座標を指定して描画するためのWS2812マトリックス設定（数1=横ピクセル数1-255、数2=縦ピクセル数1-255、数1×数2は専用バッファ上限2730px以下。数3=配線フラグ0-7、省略時1：bit0=ジグザグ配線、bit1=左右反転、bit2=上下反転）。実行するとWS.MODE 3（専用バッファ）になりオフセットは0。設定はCLV実行時と起動時に8x8/ジグザグへ戻る</td><td>WS.MATRIX 8,8</td></tr>
-<tr><td>WS.XY 数1,数2,数3,数4,数5 / ダブリュー・エス・エックス・ワイ</td><td>WS.MATRIXの寸法に従い座標（数1=x 0〜w-1、数2=y 0〜h-1）へR/G/B（数3-数5、各0-255）で1px書き込む（範囲外の座標は無視、色値はクランプ。自動的にWS.MODE 3になりオフセットは維持。バッファはGRB順）</td><td>WS.MATRIX 8,8:WS.XY 0,0,255,0,0:WS.LED 7,64</td></tr>
-<tr><td>RGB(数1,数2,数3) / アール・ジー・ビー</td><td>R/G/B (各0-255) をRGB332値 (RRRGGGBB・0-255) へ変換して返す（各成分は上位ビットを採用: 255→7、128→4、0-31→0。WS.MODE 1/2の色データ作成用。COLOR RGB(255,0,0) のようにも使え、COLOR/COLの引数16-255はRGB332値として標準パレットの最近傍色に変換）</td><td>LET[0],RGB(255,128,0)</td></tr>
-<tr><td>WS.SETUP 数1{,数2{,数3}} / ダブリュー・エス・セットアップ</td><td>WS.LEDの送信設定（数1=LED数上限0-2730、0=上限なし・既定。数2=読み込みオフセット (WS.MODEと同じ、省略時現状維持)。数3=1で出力信号を完全反転 (逆相ドライバ駆動用、WS.LED 0以外に適用)、0=正転。設定はCLV実行時と起動時にデフォルトへ戻る）</td><td>WS.SETUP 64</td></tr>
-<tr><td>WS.BRIGHTNESS 数1 / ダブリュー・エス・ブライトネス</td><td>WS2812送信時の全体輝度を設定する（数1=0-255、255=等倍・既定、128=約1/2、64=約1/4、32=約1/8、0=黒。プログラムの色指定を変更せずにWS.LED/NEO.*/NEOSCROLL.SHOWの全ポートを一括減光、消費電力はデューティ比にほぼ比例して減る (8x8パネル複数枚の電源容量不足対策)。点灯中のLEDは再送信 (WS.LED/NEO.PIXEL/NEO.REFRESH等) まで変化しないため送信前に設定。起動時/エラー表示の内蔵LEDは対象外。設定はCLV実行時と起動時に255へ戻る）</td><td>WS.BRIGHTNESS 32</td></tr>
-<tr><td>NEO.BRIGHTNESS 数1 / ネオ・ブライトネス</td><td>WS.BRIGHTNESS の別名 (同じ動作)。WS2812送信時の全体輝度を設定する（数1=0-255、255=等倍・既定。LISTでは書いた名前のまま表示。NEOSCROLL.BRIGHTNESS (キャンバス生成時の明るさ) とは別設定で併用時は乗算合成）</td><td>NEO.BRIGHTNESS 128</td></tr>
-<tr><td>NEO.SETUP 数1{,数2} / ネオ・セットアップ</td><td>NEO.* (WS2812ストリップ) のポートとLED数を設定（数1=ポート0-11 (WS.LEDと同じ)、数2=LED数1-2730 (省略時現状維持・初期値8)。WS.MODE 3 (専用バッファ) モード・オフセット0になる。色は16bit RGB555パック色。詳細はdocs/NEO_JA.md）</td><td>NEO.SETUP 7,16</td></tr>
+<tr><td>RGB(数1,数2,数3) / アール・ジー・ビー</td><td>R/G/B (各0-255) をRGB332値 (RRRGGGBB・0-255) へ変換して返す（各成分は上位ビットを採用: 255→7、128→4、0-31→0。COLOR RGB(255,0,0) のように使え、COLOR/COLの引数16-255はRGB332値として標準パレットの最近傍色に変換）</td><td>COLOR RGB(255,128,0)</td></tr>
+<tr><td>NEO.BRIGHTNESS 数1 / ネオ・ブライトネス</td><td>NEO.* / NEOSCROLL.SHOW 送信時の全体輝度を設定する（数1=0-255、255=等倍・既定。標準WS.LEDと起動・エラー診断表示には適用しない。NEOSCROLL.BRIGHTNESSとは別設定で併用時は乗算合成。設定はCLV実行時と起動時に255へ戻る）</td><td>NEO.BRIGHTNESS 128</td></tr>
+<tr><td>NEO.SETUP 数1{,数2} / ネオ・セットアップ</td><td>NEO.* (WS2812ストリップ) のポートとLED数を設定（数1=NEOポート0-11、数2=LED数1-2730 (省略時現状維持・初期値8)。NEO系専用バッファを使用し、標準WS.LEDの配列データには影響しない。色は16bit RGB555パック色。詳細はdocs/NEO_JA.md）</td><td>NEO.SETUP 7,16</td></tr>
 <tr><td>NEO.PIXEL 数1,数2... / ネオ・ピクセル</td><td>ストリップの位置数1へ色を設定（数2以降は個数で自動判別: 1-2個=RGB555パック色{,disable}、3-4個=R,G,B各0-255{,disable}、文字列=色記号 ("R"等・NEOSCROLLと共通、先頭1文字適用)。disable=1は書込みのみで送信しない。省略時は即送信。pos範囲外はIllegal argument）</td><td>NEO.PIXEL 0,NEO.RGB(255,0,0)</td></tr>
 <tr><td>NEO.STRIP 数1,数2,数3... / ネオ・ストリップ</td><td>ストリップの数1〜数2 (両端含む) へ一括設定（色指定形式はNEO.PIXELと同じ。s<0、e<s、e>=LED数はIllegal argument）</td><td>NEO.STRIP 0,7,"R"</td></tr>
 <tr><td>NEO.ROTATELEFT 数1{,数2,数3{,数4}} / ネオ・ローテート・レフト</td><td>範囲[数2,数3] (省略時全体) 内の内容を数1個、先頭方向へ回転 (端は反対側へ周回)。disable=1で送信しない</td><td>NEO.ROTATELEFT 1</td></tr>
@@ -251,9 +245,9 @@ a {
 
 <h2>クイックスタート</h2>
 <div class="note">
-CLV:LET[0],0,40,0:WS.LED 0,1 … 内蔵WS2812 (GP16) を赤点灯 ([0]=G/[1]=R/[2]=B)<br>
-CLV:LET[0],0,40,0:WS.LED 11,1 … 外部WS2812をOUT11 (GP7/IN4パッド) で赤点灯<br>
-WS.MATRIX 8,8:WS.XY 0,0,255,0,0:WS.LED 7,64 … 8x8パネルの(0,0)を赤点灯<br>
+CLV:LET[0],0,40,0:WS.LED 1 … OUT1 (GP8) のWS2812を赤点灯 ([0]=G/[1]=R/[2]=B)<br>
+NEO.SETUP 0,1:NEO.PIXEL 0,40,0,0 … 内蔵WS2812 (GP16) を赤点灯<br>
+NEO.SETUP 7,64:NEO.BRIGHTNESS 32:NEO.PIXEL 0,255,0,0 … GP15の64個テープの先頭を約1/8輝度で赤点灯<br>
 VIDEO 10:COLOR 6,0:?"HELLO" … 42x27カラー表示で黄色の文字<br>
 PLAY "O4CDEFGAB" … 1声演奏 (GP14→アンプ+スピーカーが必要)<br>
 SDON … SDカード (FAT32) をマウントし SAVE 200 等が可能になる
@@ -270,21 +264,21 @@ SDON … SDカード (FAT32) をマウントし SAVE 200 等が可能になる
 <h2>I/Oポート対応表</h2>
 <table>
 <tr><th>ポート</th><th>GP</th><th>共有機能</th></tr>
-<tr><td>OUT1 (=WS.LED 1)</td><td>GP8</td><td>SD MISO (SDON中はブロック)</td></tr>
-<tr><td>OUT2 (=WS.LED 2)</td><td>GP9</td><td></td></tr>
-<tr><td>OUT3 (=WS.LED 3)</td><td>GP10</td><td>SD CLK (SDON中はブロック)</td></tr>
-<tr><td>OUT4 (=WS.LED 4)</td><td>GP11</td><td>SD MOSI (SDON中はブロック)</td></tr>
-<tr><td>OUT5 (=WS.LED 5)</td><td>GP12</td><td></td></tr>
-<tr><td>OUT6 (=WS.LED 6)</td><td>GP13</td><td></td></tr>
-<tr><td>LED (OUT7=WS.LED 8)</td><td>GP2</td><td>WS2812を接続すればWS.LED 8,n で制御可</td></tr>
+<tr><td>OUT1 (=標準WS.LED, NEOポート1)</td><td>GP8</td><td>SD MISO (SDON中はブロック)</td></tr>
+<tr><td>OUT2 (=NEOポート2)</td><td>GP9</td><td></td></tr>
+<tr><td>OUT3 (=NEOポート3)</td><td>GP10</td><td>SD CLK (SDON中はブロック)</td></tr>
+<tr><td>OUT4 (=NEOポート4)</td><td>GP11</td><td>SD MOSI (SDON中はブロック)</td></tr>
+<tr><td>OUT5 (=NEOポート5)</td><td>GP12</td><td></td></tr>
+<tr><td>OUT6 (=NEOポート6)</td><td>GP13</td><td></td></tr>
+<tr><td>OUT7 (=NEOポート8)</td><td>GP2</td><td>NEO.SETUP 8,n でWS2812を制御可</td></tr>
 <tr><td>IN1</td><td>GP27</td><td>ADC1 / ANA(1)</td></tr>
-<tr><td>IN2 (=OUT9=WS.LED 9)</td><td>GP26</td><td>ADC0 / ANA(2)</td></tr>
-<tr><td>IN3 (=OUT10=WS.LED 10)</td><td>GP6</td><td>SD CS (SDON中はブロック)</td></tr>
-<tr><td>IN4 (=OUT11=WS.LED 11)</td><td>GP7</td><td>SDカード検出 (SDON中はブロック)。IN()では読めない</td></tr>
+<tr><td>IN2 (=OUT9=NEOポート9)</td><td>GP26</td><td>ADC0 / ANA(2)</td></tr>
+<tr><td>IN3 (=OUT10=NEOポート10)</td><td>GP6</td><td>SD CS (SDON中はブロック)</td></tr>
+<tr><td>IN4 (=OUT11=NEOポート11)</td><td>GP7</td><td>SDカード検出 (SDON中はブロック)。IN()では読めない</td></tr>
 <tr><td>BTN (IN9)</td><td>GP28</td><td>ADC2 (ANA(0)/ANA(9))</td></tr>
 <tr><td>サウンド</td><td>GP14</td><td>BEEP/PLAY/SOUND出力 (アンプ+スピーカー接続)</td></tr>
-<tr><td>外部WS2812 (WS.LED 7)</td><td>GP15</td><td>WS2812Bデータ出力</td></tr>
-<tr><td>内蔵WS2812 (WS.LED 0)</td><td>GP16</td><td>基板実装・起動時緑1回点滅/エラー時赤高速点滅と共用</td></tr>
+<tr><td>外部WS2812 (NEOポート7)</td><td>GP15</td><td>WS2812Bデータ出力</td></tr>
+<tr><td>内蔵WS2812 (LED/NEOポート0)</td><td>GP16</td><td>基板実装・起動時緑1回点滅/エラー時赤高速点滅と共用</td></tr>
 <tr><td>NTSC映像</td><td>GP3</td><td>75Ω+560pF回路経由でテレビ映像入力へ</td></tr>
 <tr><td>UART</td><td>GP0/GP1</td><td>TX/RX (115200bps初期値)</td></tr>
 <tr><td>I2C</td><td>GP4/GP5</td><td>SDA/SCL (センサー・IOTモジュール・EEPROM)</td></tr>

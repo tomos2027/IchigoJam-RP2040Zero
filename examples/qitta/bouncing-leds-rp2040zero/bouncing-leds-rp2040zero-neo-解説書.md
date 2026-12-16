@@ -86,7 +86,7 @@ BASIC側のLEDごとの代入・コピーを減らす一方、**WS2812Bへ送信
 |---|---|
 | `USECLASS WS2812B` | `NEO.*` コマンド群 |
 | `LED=NEW(WS2812B,LED_NUM,DIN_GPIO)` | `NEO.SETUP S,L` |
-| `LED.PUTLED()` / `WS.LED S,L` | `NEO.REFRESH` |
+| `LED.PUTLED()` / `WS.LED L` | `NEO.REFRESH` |
 | `LED.SETLED(i,R,G,B)` / 配列への代入 | `NEO.STRIP` による範囲一括設定 |
 | `LED.CPYLED(dst,src)` / 配列3要素のコピー | `NEO.SHIFTLEFT` / `NEO.SHIFTRIGHT` |
 | `DELAYMS 5` | 明示的な待ち時間なし。描画と `NEO.REFRESH` の処理時間で進行 |

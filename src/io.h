@@ -6,9 +6,9 @@
 //側面エッジパッド: GP0-15 + GP26-28 (+電源/GND)
 //裏面パッド: GP17-25 (本機では未使用)
 //GP6/7/8/10/11はSDカード (SPI1) と共有 (SDON中はOUT/PWM/WS.LED/IR.IN/IR.OUTがブロックされる)
-//GP16は基板内蔵WS2812 (WS.LED 0 / 起動・エラー診断用、ext_ws.hのled_builtinで駆動)
-#define LED 2   // 側面パッド (LEDコマンド/OUT7/WS.LED 8で使用、通常GPIO)
-#define WS2812_PIN 15 // 側面パッド (WS.LED 7の外部WS2812データ出力)
+//GP16は基板内蔵WS2812 (LEDコマンド/起動・エラー診断用、NEOポート0でも使用可)
+#define LED 2   // 側面パッド (OUT7/NEOポート8で使用、通常GPIO)
+#define WS2812_PIN 15 // 側面パッド (NEOポート7の外部WS2812データ出力)
 #define BTN 28  // 側面パッド (ADC2)  GNDとの間にボタンを接続 (内部プルアップ)
 #define IN1 27  // 側面パッド (ADC1)
 #define IN2 26  // 側面パッド (ADC0)
@@ -21,7 +21,7 @@
 #define OUT5 12 // 側面パッド (IchigoJam_PのGP22から変更: 裏面パッド不使用のため)
 #define OUT6 13 // 側面パッド (IchigoJam_PのGP21から変更: 裏面パッド不使用のため)
 #define SOUND 14 // 側面パッド (sound.hで定義、IchigoJam_PのGP20から変更)
-//GP16: 基板内蔵WS2812 (WS.LED 0 / 起動・エラー診断用、LEDコマンドでも制御)
+//GP16: 基板内蔵WS2812 (起動・エラー診断用、LEDコマンド/NEOポート0でも制御)
 
 // ext_ws.h で定義される内蔵WS2812制御関数 (all_includes.h の include 順のため前方宣言)
 static void led_builtin_color(uint32_t grb);

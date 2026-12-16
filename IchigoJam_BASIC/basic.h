@@ -117,49 +117,22 @@ static void iot_out2(int ad, int len, int flash);
 
 #endif
 
-static void ws_out(int port, int nled, int reapeat);
-static void ws_data_reset(); // WS.MODE/バッファのリセット (CLV実行時と起動時、下記で定義)
+static void ws_led_out(int nled, int repeat); // 公式WS.LED n[,repeat] (OUT1固定・配列GRB)
+static void ws_out(int port, int nled, int repeat); // NEO.* / NEOSCROLL.*の専用バッファ送信
+static void neo_data_reset(); // NEOバッファ/輝度のリセット (CLV実行時と起動時)
 
-//===== WS2812 NeoMatrix データモード (WS.MODE) =====
-//WS.LEDが読み込むピクセルデータの形式と開始位置。CLV実行時と起動時にリセットされる
-//(basic_clearVarsからws_data_reset()を呼ぶ。メインコンテキストのみで読み書きするため非volatile)
-#define WS_MODE_RGB888  0 // 配列3要素/1px: [o]=G [o+1]=R [o+2]=B (従来互換・既定)
-#define WS_MODE_RGB332  1 // 配列1要素/1px: RGB332 (RRRGGGBB)
-#define WS_MODE_RGB332X2 2 // 配列1要素/2px: 下位バイト=1個目、上位バイト=2個目 (RGB332)
-#define WS_MODE_BUFFER  3 // 専用バッファ (GRB 3バイト/px、WS.PUTで書込み)
+//===== NEO.* / NEOSCROLL.* 専用バッファ =====
 #define WS_BUFFER_BYTES 8192  // 専用バッファサイズ (8KB)
 #define WS_BUFFER_PIXELS (WS_BUFFER_BYTES / 3) // 2730px
-static int ws_data_mode = WS_MODE_RGB888;    // ピクセル格納モード (0-3)
-static int ws_data_offset = 0;               // 読み込み開始位置 (mode0-2: 配列インデックス0-357 / mode3: バッファpx位置0-2729)
-static uint8_t ws_matrix_buf[WS_BUFFER_BYTES]; // mode3専用バッファ (GRB 3バイト/px)
+static uint8_t ws_matrix_buf[WS_BUFFER_BYTES]; // NEO系専用バッファ (GRB 3バイト/px)
 
-//WS.SETUPの設定 (WS.LEDのLED数上限・出力信号反転)。CLV実行時と起動時にリセットされる
-static int ws_setup_leds = 0;   // WS.LEDのnの上限 (0=上限なし・既定、WS.SETUPで設定)
-static int ws_setup_invert = 0; // WS2812出力信号の反転 (1=完全反転・アイドルもHi。WS.LED 0 (内蔵GP16) 以外に適用)
+//NEO.BRIGHTNESS 0-255。NEO.*/NEOSCROLL.SHOWの送信時に一括適用し、
+//公式WS.LEDや起動・エラー診断表示には適用しない。
+static int neo_out_bright = 255; // 255=等倍 (既定)、0=黒。送信時に (v*(b+1))>>8 で各チャンネルを乗算
 
-//WS.BRIGHTNESS 0-255 (送信時の全体輝度)。全ポートのWS.LED/NEO.*/NEOSCROLL.SHOWに
-//ws_out内で一括適用されるためプログラムの色指定を変更せずに減光できる (電力削減用)
-static int ws_out_bright = 255; // 255=等倍 (既定)、0=黒。送信時に (v*(b+1))>>8 で各チャンネルを乗算
-
-//WS.MATRIX/WS.XY用のマトリクス設定 (論理座標→ピクセル番号の変換に使用)
-//flags: bit0=ジグザグ配線 (行ごとに折り返し)、bit1=左右反転(flipX)、bit2=上下反転(flipY)
-#define WS_MATRIX_FLAG_ZIGZAG 1
-#define WS_MATRIX_FLAG_FLIPX  2
-#define WS_MATRIX_FLAG_FLIPY  4
-static int ws_matrix_w = 8;            // 横ピクセル数
-static int ws_matrix_h = 8;            // 縦ピクセル数
-static int ws_matrix_flags = WS_MATRIX_FLAG_ZIGZAG; // 既定は8x8ジグザグ
-
-//WS.MODE/WS.SETUP/バッファのリセット (CLV実行時と起動時にbasic_clearVarsから呼ばれる)
-static void ws_data_reset() {
-    ws_data_mode = WS_MODE_RGB888;
-    ws_data_offset = 0;
-    ws_setup_leds = 0;
-    ws_setup_invert = 0;
-    ws_out_bright = 255;
-    ws_matrix_w = 8;
-    ws_matrix_h = 8;
-    ws_matrix_flags = WS_MATRIX_FLAG_ZIGZAG;
+//NEOバッファと輝度のリセット (CLV実行時と起動時にbasic_clearVarsから呼ばれる)
+static void neo_data_reset() {
+    neo_out_bright = 255;
     memset(ws_matrix_buf, 0, sizeof ws_matrix_buf);
 }
 
@@ -475,12 +448,7 @@ S_INLINE void command_ir_out(); // NEC赤外線送信 IR.OUT port,data[,repeat] 
 S_INLINE void command_env_in(); // AHT20+BMP280環境センサー ENV.IN [n] (4K版、GivetakeJam_P準拠)
 S_INLINE void command_ej(); // EJ "CMD"[,"ARG"] コマンド (OLED制御、Milkjam IOTPAD互換)
 S_INLINE int func_ej(); // EJ("CMD") 関数 (数値結果を返す、Milkjam IOTPAD互換)
-S_INLINE void command_ws_mode(); // WS.MODE mode{,offset} (WS2812ピクセル格納モード)
-S_INLINE void command_ws_put(); // WS.PUT idx,R,G,B (専用バッファへ1px書込み)
-S_INLINE void command_ws_matrix(); // WS.MATRIX w,h{,flags} (マトリクス寸法・配線設定)
-S_INLINE void command_ws_xy(); // WS.XY x,y,R,G,B (座標で1px書込み)
-S_INLINE void command_ws_setup(); // WS.SETUP n{,offset}{,invert} (WS.LEDのLED数上限・オフセット・信号反転)
-S_INLINE void command_ws_brightness(); // WS.BRIGHTNESS n (WS2812送信時の全体輝度 0-255、255=等倍)
+S_INLINE void command_neo_brightness(); // NEO.BRIGHTNESS n (NEO系送信時の全体輝度 0-255、255=等倍)
 S_INLINE int func_rgb(); // RGB(r,g,b) 関数 (RGB332値を返す)
 S_INLINE int func_distance(); // DISTANCE(trig_out,echo_in) 関数 (HC-SR04超音波距離cm、応答なし=-1)
 // NEO.* / NEOSCROLL.* コマンド・関数 (ext_neo.hで定義、Annex WiFi互換のWS2812制御)
@@ -563,7 +531,7 @@ static int16 token_expression5();
 static void basic_clearVars() {
 	memclear((uint8*)var, (IJB_SIZEOF_ARRAY + IJB_SIZEOF_VAR) * 2);
 	memclear((uint8*)var2, (IJB_SIZEOF_ARRAY_MAX - IJB_SIZEOF_ARRAY) * 2); // 拡張配列変数 [102]-[357] もクリア (4K版)
-	ws_data_reset(); // WS.MODE (モード0/オフセット0) と専用バッファもクリア (WS2812 NeoMatrix)
+	neo_data_reset(); // NEO専用バッファをクリアし、NEO.BRIGHTNESSを255へ戻す
 	pca9685_reset(); // PCA9685アドレスを既定 (#40) へ戻しSETUP必須状態へ
 	hc595_reset(); // HC595を既定ピン・8bit・全消灯へ戻す
 }
@@ -748,18 +716,12 @@ int basic_execute(char* commandline) {
 			case TOKEN_IOT_OUT:	command_iot_out();							break;
 #endif
 			//case TOKEN_WS_OUT:	command_ws_out();							break;
-			case TOKEN_WS_LED:	command_ws_out();							break; // WS.LED port,n[,repeat] ポート選択式 (4K版)
+			case TOKEN_WS_LED:	command_ws_out();							break; // 公式WS.LED n[,repeat] (OUT1固定)
 			case TOKEN_IR_IN:	command_ir_in();							break; // 4K版 (GivetakeJam_P準拠)
 			case TOKEN_IR_OUT:	command_ir_out();							break; // NEC赤外線送信: IR.OUT port,data[,repeat] / IR.OUT port,[n][,repeat]
 			case TOKEN_ENV_IN:	command_env_in();							break; // 4K版 (GivetakeJam_P準拠)
 			case TOKEN_EJ:		command_ej();								break; // EJ "CMD"[,"ARG"] (OLED制御、Milkjam IOTPAD互換)
-			case TOKEN_WS_MODE:	command_ws_mode();							break; // WS.MODE mode{,offset} (WS2812 NeoMatrix)
-			case TOKEN_WS_PUT:	command_ws_put();							break; // WS.PUT idx,R,G,B (専用バッファへ1px書込み)
-			case TOKEN_WS_MATRIX:	command_ws_matrix();						break; // WS.MATRIX w,h{,flags} (マトリクス寸法・配線設定)
-			case TOKEN_WS_XY:	command_ws_xy();							break; // WS.XY x,y,R,G,B (座標で1px書込み)
-			case TOKEN_WS_SETUP: command_ws_setup();						break; // WS.SETUP n{,offset}{,invert} (WS2812送信設定)
-			case TOKEN_WS_BRIGHTNESS:
-			case TOKEN_NEO_BRIGHTNESS: command_ws_brightness();				break; // WS.BRIGHTNESS / NEO.BRIGHTNESS n (全体輝度 0-255、別名)
+			case TOKEN_NEO_BRIGHTNESS: command_neo_brightness();			break; // NEO.BRIGHTNESS n (NEO系全体輝度 0-255)
 			case TOKEN_NEO_SETUP: command_neo_setup();						break; // NEO.SETUP port{,nb_led} (Annex互換WS2812)
 			case TOKEN_NEO_STRIP: command_neo_strip();						break; // NEO.STRIP s,e,R,G,B{,disable} / s,e,COLOR{,disable}
 			case TOKEN_NEO_PIXEL: command_neo_pixel();						break; // NEO.PIXEL pos,R,G,B{,disable} / pos,COLOR{,disable}
@@ -1872,7 +1834,7 @@ static int16 token_expression5() {
 			return func_ej(); // EJ("CMD") 関数形式 (OLED制御、Milkjam IOTPAD互換)
 		}
 		case TOKEN_RGB: {
-			return func_rgb(); // RGB(r,g,b) → RGB332 (WS.MODE 1/2・COLOR用)
+			return func_rgb(); // RGB(r,g,b) → RGB332 (COLOR用)
 		}
 		case TOKEN_NEO_RGB:
 			return func_neo_rgb(); // NEO.RGB(r,g,b) → RGB555 (NEO.*/NEOSCROLL.*用)
@@ -4125,105 +4087,18 @@ S_INLINE void command_iot_out() {
 #endif
 
 S_INLINE void command_ws_out() {
-	//WS.LED port,n[,repeat] ポート選択式 (4K版): port=1-6 (OUT1-6)、7=外部WS2812(GP15)、8=LED(GP2)、9-11=OUT9-11 (IN2/IN3/IN4)、n=LED数、色データは[0]〜、repeat=送信回数 (省略時1)
-	// portとnの間のカンマを明示的に消費する (command_out/command_pokeと同じ形式。
-	// 以前はtoken_expression()を連続で呼んでいてWS.LED 7,1のカンマでSyntax errorになった)
-	int port = token_expression();
-	IJB_ERR_CHK();
-	int code = token_getCode();
-	if (code != TOKEN_COMMA) {
-		command_error(ERR_SYNTAX_ERROR);
-		return;
-	}
+	//公式IchigoJam仕様 WS.LED n[,repeat]: OUT1 (GP8) 固定。
+	//n=LED数、色データは配列[0]からGRB 3要素/LED、repeat=送信回数 (省略時1)
 	int n = token_expression();
 	IJB_ERR_CHK();
 	int m = token_option1(1);
-	ws_out(port, n, m);
+	ws_led_out(n, m);
 }
 
-// ===== WS2812 NeoMatrix (WS.MODE / WS.PUT / RGB関数) =====
-
-// WS.MODE mode{,offset} — WS.LEDが読み込むピクセルデータの形式と開始位置を設定
-// mode 0-3: 0=配列3要素/px (従来互換・既定)、1=RGB332 1px/要素、2=RGB332x2 2px/要素、3=専用バッファ (WS.PUT)
-// offset: mode0-2は配列インデックス0-357、mode3はバッファのピクセル位置0-2729 (省略時0)
-// 設定はCLV実行時と起動時にモード0/オフセット0へ戻る (ws_data_reset)
-S_INLINE void command_ws_mode() {
-	int mode = token_expression();
-	IJB_ERR_CHK();
-	int offset = token_option1(0); // 省略時0に戻る (token_endも実行される)
-	IJB_ERR_CHK();
-	if (mode < 0 || mode > 3) {
-		command_error(ERR_ILLEGAL_ARGUMENT);
-		return;
-	}
-	if (mode == 3) { // 専用バッファ: ピクセル位置
-		if (offset < 0 || offset >= WS_BUFFER_PIXELS) {
-			command_error(ERR_ILLEGAL_ARGUMENT);
-			return;
-		}
-	} else { // 配列: インデックス
-		if (offset < 0 || offset >= IJB_SIZEOF_ARRAY_MAX) {
-			command_error(ERR_ILLEGAL_ARGUMENT);
-			return;
-		}
-	}
-	ws_data_mode = mode;
-	ws_data_offset = offset;
-}
-
-// WS.SETUP n{,offset}{,invert} — WS.LEDの送信設定 (LED数上限・読み込みオフセット・信号反転)
-// n: WS.LEDのnの上限 (0-2730、0=上限なし・既定。WS.MODEのモード別上限とも共に適用)
-// offset: WS.MODEと同じ読み込み開始位置 (ws_data_offsetを設定。省略時は現状維持)
-// invert: 1=出力信号を完全反転 (アイドル・リセット期間もHi。WS.LED 0 (内蔵GP16) 以外に適用)、0=正転 (省略時は現状維持)
-// 設定はCLV実行時と起動時にws_data_reset()でデフォルトへ戻る
-S_INLINE void command_ws_setup() {
-	int n = token_expression();
-	IJB_ERR_CHK();
-	int offset = ws_data_offset;
-	int invert = ws_setup_invert;
-	int code = token_getCode();
-	if (code == TOKEN_COMMA) {
-		offset = token_expression();
-		IJB_ERR_CHK();
-		code = token_getCode();
-		if (code == TOKEN_COMMA) {
-			invert = token_expression();
-			IJB_ERR_CHK();
-		}
-	}
-	token_end();
-	IJB_ERR_CHK();
-	if (n < 0 || n > WS_BUFFER_PIXELS) {
-		command_error(ERR_ILLEGAL_ARGUMENT);
-		return;
-	}
-	if (ws_data_mode == WS_MODE_BUFFER) { // 専用バッファ: ピクセル位置 (WS.MODEと同じ条件)
-		if (offset < 0 || offset >= WS_BUFFER_PIXELS) {
-			command_error(ERR_ILLEGAL_ARGUMENT);
-			return;
-		}
-	} else { // 配列: インデックス
-		if (offset < 0 || offset >= IJB_SIZEOF_ARRAY_MAX) {
-			command_error(ERR_ILLEGAL_ARGUMENT);
-			return;
-		}
-	}
-	if (invert < 0 || invert > 1) {
-		command_error(ERR_ILLEGAL_ARGUMENT);
-		return;
-	}
-	//全検証後に一括適用 (エラー時に部分適用しない)
-	ws_setup_leds = n;
-	ws_data_offset = offset;
-	ws_setup_invert = invert;
-}
-
-// WS.BRIGHTNESS n — WS2812送信時の全体輝度 (0-255、255=等倍)
-// 色データは変更せずws_outの送信直前に (v*(n+1))>>8 を各チャンネルへ乗算するため
-// プログラムの色指定を変更せずに減光できる (WS2812の電力はデューティ比にほぼ比例:
-// 128=約1/2・64=約1/4・32=約1/8)。WS.LED/NEO.*/NEOSCROLL.SHOWの全ポートに適用
-// (起動表示・エラー表示の内蔵LEDは対象外)
-S_INLINE void command_ws_brightness() {
+// NEO.BRIGHTNESS n — NEO.* / NEOSCROLL.SHOW送信時の全体輝度 (0-255、255=等倍)
+// 色データは変更せず送信直前に (v*(n+1))>>8 を各チャンネルへ乗算する。
+// 公式WS.LEDや起動・エラー診断表示には適用しない。
+S_INLINE void command_neo_brightness() {
 	int n = token_expression();
 	IJB_ERR_CHK();
 	token_end();
@@ -4232,120 +4107,11 @@ S_INLINE void command_ws_brightness() {
 		command_error(ERR_ILLEGAL_ARGUMENT);
 		return;
 	}
-	ws_out_bright = n;
-}
-
-// WS.PUT idx,R,G,B — 専用バッファ (mode3) のピクセルidxへ1px書込み (GRB順で格納)
-// R/G/Bは0-255へクランプ (負→0、超過→255)。idx範囲外はIllegal argument
-S_INLINE void command_ws_put() {
-	int idx = token_expression();
-	IJB_ERR_CHK();
-	int rgb[3];
-	for (int i = 0; i < 3; i++) {
-		int code = token_getCode();
-		if (code != TOKEN_COMMA) {
-			command_error(ERR_SYNTAX_ERROR);
-			return;
-		}
-		rgb[i] = token_expression();
-		IJB_ERR_CHK();
-	}
-	token_end();
-	IJB_ERR_CHK();
-	if (idx < 0 || idx >= WS_BUFFER_PIXELS) {
-		command_error(ERR_ILLEGAL_ARGUMENT);
-		return;
-	}
-	uint8_t* p = ws_matrix_buf + (size_t)idx * 3;
-	int grb[3] = { rgb[1], rgb[0], rgb[2] }; // 引数R,G,B → バッファG,R,B
-	for (int i = 0; i < 3; i++) { // 格納順はGRB (WS.LED mode3がそのまま送信)
-		int v = grb[i];
-		if (v < 0) v = 0;
-		if (v > 255) v = 255;
-		p[i] = (uint8_t)v;
-	}
-}
-
-// 論理座標(x,y) → 専用バッファ内のピクセル番号 (0起点)。範囲外は-1
-// flipX/flipYを先に適用し、その後ジグザグ配線 (奇数行は列を反転) を反映する
-static int ws_xy_to_index(int x, int y) {
-	int w = ws_matrix_w, h = ws_matrix_h, f = ws_matrix_flags;
-	if (x < 0 || x >= w || y < 0 || y >= h) {
-		return -1;
-	}
-	if (f & WS_MATRIX_FLAG_FLIPX) x = w - 1 - x;
-	if (f & WS_MATRIX_FLAG_FLIPY) y = h - 1 - y;
-	int col = x;
-	if ((f & WS_MATRIX_FLAG_ZIGZAG) && (y & 1)) {
-		col = w - 1 - col;
-	}
-	return y * w + col;
-}
-
-// WS.MATRIX w,h{,flags} — マトリクスの寸法と配線を設定し、専用バッファ(mode3)・オフセット0へ
-// flags: bit0=ジグザグ (既定1)、bit1=左右反転、bit2=上下反転。w*hは専用バッファの範囲内
-S_INLINE void command_ws_matrix() {
-	int w = token_expression();
-	IJB_ERR_CHK();
-	int code = token_getCode();
-	if (code != TOKEN_COMMA) {
-		command_error(ERR_SYNTAX_ERROR);
-		return;
-	}
-	int h = token_expression();
-	IJB_ERR_CHK();
-	int flags = token_option1(WS_MATRIX_FLAG_ZIGZAG); // 省略時ジグザグ (token_endも実行)
-	IJB_ERR_CHK();
-	if (w < 1 || h < 1 || w > 255 || h > 255 || (long)w * h > WS_BUFFER_PIXELS) {
-		command_error(ERR_ILLEGAL_ARGUMENT);
-		return;
-	}
-	ws_matrix_w = w;
-	ws_matrix_h = h;
-	ws_matrix_flags = flags & (WS_MATRIX_FLAG_ZIGZAG | WS_MATRIX_FLAG_FLIPX | WS_MATRIX_FLAG_FLIPY);
-	ws_data_mode = WS_MODE_BUFFER; // WS.LEDが専用バッファを直接送信する
-	ws_data_offset = 0;
-}
-
-// WS.XY x,y,R,G,B — マトリクス座標(x,y)へ1px書込み。範囲外座標は無視、色は0-255にクランプ
-// 専用バッファ(mode3)の offset+idx にGRB順で格納する (オフセットはWS.MODE/WS.MATRIXで指定)
-S_INLINE void command_ws_xy() {
-	int arg[5];
-	for (int i = 0; i < 5; i++) {
-		arg[i] = token_expression();
-		IJB_ERR_CHK();
-		if (i == 4) {
-			break;
-		}
-		int code = token_getCode();
-		if (code != TOKEN_COMMA) {
-			command_error(ERR_SYNTAX_ERROR);
-			return;
-		}
-	}
-	token_end();
-	IJB_ERR_CHK();
-	int idx = ws_xy_to_index(arg[0], arg[1]);
-	if (idx < 0) {
-		return; // 範囲外はクリップ (エラーにしない)
-	}
-	int pos = ws_data_offset + idx;
-	if (pos < 0 || pos >= WS_BUFFER_PIXELS) {
-		return;
-	}
-	ws_data_mode = WS_MODE_BUFFER; // 暗黙的に専用バッファを選択 (オフセットは維持)
-	uint8_t* p = ws_matrix_buf + (size_t)pos * 3;
-	int grb[3] = { arg[3], arg[2], arg[4] }; // 引数R,G,B → バッファG,R,B
-	for (int i = 0; i < 3; i++) { // 格納順はGRB
-		int v = grb[i];
-		if (v < 0) v = 0;
-		if (v > 255) v = 255;
-		p[i] = (uint8_t)v;
-	}
+	neo_out_bright = n;
 }
 
 // RGB(r,g,b) — R/G/B (0-255) をRGB332値 (RRRGGGBB、0-255) へ変換して返す
-// 各成分は上位ビットを採用 (255→7、128→4、0-31→0)。COLOR RGB(...) や WS.MODE 1/2 用
+// 各成分は上位ビットを採用 (255→7、128→4、0-31→0)。COLOR RGB(...) 用
 S_INLINE int func_rgb() {
 	int n[3];
 	for (int i = 0;; i++) {

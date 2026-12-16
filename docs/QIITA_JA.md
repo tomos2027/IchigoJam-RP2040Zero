@@ -76,11 +76,13 @@ SOUND 0,228:SOUND 1,7:SOUND 7,254:SOUND 8,15   ' chAを440Hzで発音
 WS2812 (NeoPixel) をBASICから直接制御できます。
 
 ```bas
-CLV:LET[0],0,40,0:WS.LED 0,1   ' 基板内蔵LED (GP16) を赤に点灯
-WS.BRIGHTNESS 64               ' 全体を約1/4の明るさに (電力も約1/4)
+CLV:LET[0],0,40,0:WS.LED 1   ' OUT1 (GP8) のLEDを赤に点灯
+NEO.SETUP 0,1                 ' 内蔵LED (GP16) をNEOポート0に設定
+NEO.BRIGHTNESS 64             ' NEO出力を約1/4の明るさに
+NEO.PIXEL 0,40,0,0            ' 内蔵LEDを赤に点灯
 ```
 
-- 🖥️ `WS.MATRIX w,h` / `WS.XY x,y,R,G,B` で8x8パネルに座標指定で描画 (ジグザグ配線・反転にも対応)
+- 💡 標準 `WS.LED n[,repeat]` はOUT1 (GP8) 固定、配列からGRB順で最大119個を制御
 - 📜 `NEO.*` / `NEOSCROLL.*` (Annex WiFi互換) でテキスト表示やスクロール
 - 🔤 `NEOSCROLL.TEXT.FONT 6` でIchigoJam本体と同じ8x8フォント (カナ・PCGを含む全256コード) を表示、`NEOSCROLL.CHR` でコード指定の1文字描画も可能
 
@@ -93,11 +95,11 @@ WS.BRIGHTNESS 64               ' 全体を約1/4の明るさに (電力も約1/4
 | 機能 | GP | 備考 |
 |---|---|---|
 | **NTSC映像** | **GP3** | 75Ω+560pF → テレビ映像入力 |
-| OUT1〜OUT6 | GP8〜13 | `OUT` / `PWM` / `IR.OUT` 対応 |
+| OUT1〜OUT6 | GP8〜13 | `OUT` / `PWM` / `IR.OUT` 対応。OUT1 (GP8) は標準 `WS.LED` 固定出力 |
 | **SOUND** | **GP14** | アンプ+スピーカーへ |
-| WS.LED 7 | GP15 | 外部WS2812のデータ出力 |
-| LED / WS.LED 0 | GP16 | 基板内蔵WS2812 (起動表示と共用) |
-| WS.LED 8 | GP2 | WS2812出力 |
+| NEOポート7 | GP15 | 外部WS2812のデータ出力 |
+| LED / NEOポート0 | GP16 | 基板内蔵WS2812 (起動表示と共用) |
+| OUT7 / NEOポート8 | GP2 | WS2812出力 |
 | IN1 / IN2 | GP27 / GP26 | プルアップ入力。**ADC** 可。IR.INポート1/2 |
 | IN3 / IN4 | GP6 / GP7 | SDカードと共有。IR.INポート3/4 |
 | **BTN** | GP28 | ボタン→GND (内部プルアップ)。ADC可 |

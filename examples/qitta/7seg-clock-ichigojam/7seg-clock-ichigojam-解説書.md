@@ -35,7 +35,7 @@
 |---|---|---|---|
 | 配列変数 | [0]-[101] (102本) | **[0]-[357]** (358本) | [0]-[273] |
 | プログラム領域 | 1KB | **4KB** | 約0.85KB |
-| WS.LED構文 | `WS.LED LED数` (最大34LED) | **`WS.LED ポート,LED数`** (最大119LED) | 86LED |
+| WS.LED構文 | `WS.LED LED数` (最大34LED) | **`WS.LED LED数[,リピート]`** (最大119LED、OUT1=GP8固定) | 86LED |
 
 必要な配列数の内訳: LEDデータ 86個×3色 = **258本** が最大。これが通常版(102本)で動かず、
 4K版(358本)で動く理由です。「4K版なら配列が増えているので」このプログラムが成立します。
@@ -52,7 +52,7 @@ WS.LEDの仕様(4K版ファームウェア `src/ext_ws.h` より):
 
 | ファーム | TICK() | frames駆動 | 備考 |
 |---|---|---|---|
-| IchigoJam-RP2040Zero (4K版) | `frames & 0x7fff` | タイマー16666µs | WS.LED 7=GP15(LED端子) |
+| IchigoJam-RP2040Zero (4K版) | `frames & 0x7fff` | タイマー16666µs | 標準WS.LED=OUT1(GP8) |
 | IchigoJam-P2350 ([tomos2027/IchigoJam-P2350](https://github.com/tomos2027/IchigoJam-P2350)) | 同左(同一実装を確認) | 同左 | WS.LEDのポート対応は要確認 |
 
 ---
@@ -63,12 +63,12 @@ WS.LEDの仕様(4K版ファームウェア `src/ext_ws.h` より):
 |---|---|
 | 5V | 5V電源(別電源推奨) |
 | GND | GND **(必ずIchigoJamと共通にする)** |
-| DIN | **GP15(LED端子/側面パッド)** — `WS.LED 7,86` のポート7に対応 |
+| DIN | **OUT1 (GP8/側面パッド)** — 標準 `WS.LED 86` の固定出力 |
 
 - 電流の目安: 1チャンネルあたり `値/255 × 約20mA`。
   初期値の減光赤 (R=40) なら86LED全点灯で**約0.27A**。
 - 白色を255で全点灯すると5A超になるため必ず減光し、LED側は5Vを別系統から供給してください。
-- GP15は3.3V論理です。5Vで動作するWS2812BではHigh判定の余裕が小さい場合があるため、
+- GP8は3.3V論理です。5Vで動作するWS2812BではHigh判定の余裕が小さい場合があるため、
   74AHCT125などで5V論理へ変換する構成を推奨します。レベルシフタ、LED、IchigoJamのGNDは共通にしてください。
 
 ---
@@ -250,7 +250,7 @@ return (int16)((n ? _g.linecnt : frames) & 0x7fff);  // TICK()
 
 ```
 100 D=1-D:A=126:LET[A],G*D,R*D,B*D:LET[A+3],G*D,R*D,B*D
-110 WS.LED 7,86
+110 WS.LED 86
 120 C=0
 125 U=TICK():IF U==T GOTO 125
 130 IF U>T C=C+U-T ELSE C=C+1
@@ -338,7 +338,7 @@ return (int16)((n ? _g.linecnt : frames) & 0x7fff);  // TICK()
 | `millis()` | TICK() | 増分カウント方式 (5.4節) |
 | `hourFormat` | 50行 F=24 | F=12で12時間表記 |
 | `r_val, g_val, b_val` | 50行 R, G, B | GRB順 |
-| `FastLED.show()` / `setBrightness` | 110行 `WS.LED 7,86` | 輝度はRGB値自体 |
+| `FastLED.show()` / `setBrightness` | 110行 `WS.LED 86` | 輝度はRGB値自体 |
 | `h1==0 → 空白(10)` | 420行 `IF N=0 N=10` | |
 | `clockMode`(カウントダウン等) | 移植対象外 | 時計表示のみ |
 | WiFi設定画面 / Web API | 移植対象外 | |

@@ -26,10 +26,8 @@ NeoPixel (WS2812B) 制御コマンド群 **NEO.\*** / **NEOSCROLL.\*** の詳細
 
 ### 1.1 バッファと送信経路
 
-- NEO.\* / NEOSCROLL.\* は `WS.PUT` / `WS.MATRIX` (WS.MODE 3) と **同じ8KB専用バッファ** (GRB 3バイト/px、最大 **2730px**) を共用します。
-- 送信は `WS.LED` と同じPIO送信経路 (`ws_out`) を使うため、以下がそのまま有効です:
-  - **`WS.SETUP` の出力信号反転** (逆相ドライバ/トランジスタ経由駆動用)
-  - **SDON中の共有ピン保護** (ポート1/3/4/10/11 はブロック)
+- NEO.\* / NEOSCROLL.\* は **NEO系専用の8KBバッファ** (GRB 3バイト/px、最大 **2730px**) を使用します。標準 `WS.LED` のBASIC配列とは独立しています。
+- 送信にはPIO送信経路 (`ws_out`) を使い、**SDON中の共有ピン保護** (ポート1/3/4/10/11 はブロック) が有効です。
 - バッファを共有するため、NEO.\* と NEOSCROLL.\* を混在させると最後に送信した内容で上書きされます (§7.2)。
 
 ### 1.2 色の形式 (RGB555パック色)
@@ -58,7 +56,7 @@ COLOR = (R << 10) | (G << 5) | B     ※各成分 0〜31、COLOR全体で 0〜32
 
 ### 1.4 ポート番号
 
-ポートは `WS.LED` と同じ 0〜11 です。
+NEO系のポートは 0〜11 です (標準 `WS.LED` はOUT1固定で、これらのポート指定は使いません)。
 
 | ポート | GPIO | 場所 |
 |---|---|---|
@@ -101,7 +99,7 @@ NEO.SETUP port{,nb_led}
 
 - `port`: ポート番号 0〜11 (§1.4)。
 - `nb_led`: LED数 1〜2730。**省略時は現状維持** (初期値8)。
-- 専用バッファ (WS.MODE 3) モード・オフセット0 に設定します (`WS.MODE` の設定を上書きします)。
+- 以降のNEOコマンドはNEO系専用バッファを操作します (標準 `WS.LED` の配列データには影響しません)。
 - 例: `NEO.SETUP 7,16` — GP15に16個のテープ。
 
 ### 2.2 NEO.PIXEL
@@ -180,9 +178,9 @@ NEO.REFRESH
 NEO.BRIGHTNESS n
 ```
 
-- **`WS.BRIGHTNESS` の別名です** (同じコマンド)。WS2812送信時の全体輝度を 0-255 で設定します (255=等倍、起動時の既定値)。
+- NEO.\* / NEOSCROLL.SHOW 送信時の全体輝度を 0-255 で設定します (255=等倍、起動時の既定値)。
 - 色データ (バッファ) は変更せず、**送信直前に各色チャンネルへ `(値×(n+1))>>8` を乗算**します。プログラムの色指定を変えずに減光できます (WS2812の消費電力はデューティ比にほぼ比例: `128`=約1/2、`64`=約1/4、`32`=約1/8)。8x8パネルを複数枚つなぐ場合などの電源容量不足対策に、プログラム先頭へ1行追加するだけで電力を削減できます。
-- `WS.LED` / `NEO.*` (自動送信・`NEO.REFRESH`) / `NEOSCROLL.SHOW` の**全ポートの送信に適用**されます (起動表示・エラー表示の内蔵LEDは対象外)。
+- `NEO.*` (自動送信・`NEO.REFRESH`) / `NEOSCROLL.SHOW` の**全NEOポートの送信に適用**されます。標準 `WS.LED` と起動・エラー診断表示には適用されません。
 - `NEOSCROLL.BRIGHTNESS` (§4.8) との乗算で重複適用されます。
 - 範囲外の n は Illegal argument エラーになります。
 
@@ -415,7 +413,7 @@ NEOSCROLL.BRIGHTNESS b
 
 - 表示全体の明るさ 0-255 (既定 **255=等倍**)。`NEOSCROLL.SHOW` の転送時に全画素へ適用されます。
 - 夜間の眩しさ軽減などに使用します (例: `NEOSCROLL.BRIGHTNESS 128` で半分の明るさ)。バッファの色自体は変わりません。
-- 全体輝度 `WS.BRIGHTNESS` / `NEO.BRIGHTNESS` (§2.7) と併用すると乗算で重複適用されます。
+- 全体輝度 `NEO.BRIGHTNESS` (§2.7) と併用すると乗算で重複適用されます。
 
 ### 4.9 NEOSCROLL.PRINT
 
@@ -622,7 +620,7 @@ NEOSCROLL.Y()
 
 ### 7.2 バッファ共有
 
-- NEO.\* と NEOSCROLL.\*、および `WS.PUT` / `WS.MATRIX` (mode3) は **同じバッファを共有** します。
+- NEO.\* と NEOSCROLL.\* は **同じNEO系専用バッファを共有** します (標準 `WS.LED` のBASIC配列とは別です)。
 - `NEOSCROLL.SHOW` は表示寸法分のバッファを全上書きするため、NEO.\* で描いた内容は消えます。逆に `NEO.PIXEL` 等でバッファを書換すると、次の `NEOSCROLL.SHOW` で再び上書きされます。
 - 混在させる場合は「片方ずつ描いてすぐ送信」するか、送信ポートを分けて運用してください。
 
@@ -631,7 +629,7 @@ NEOSCROLL.Y()
 - `NEOSCROLL.PRINT` は文字列リテラルのみ対応です (変数・式は不可)。
 - 描画可能文字は半角ASCII (0x20-0x7E) のみです。それ以外 (かな・漢字等) は読み飛ばされます。
 - 設定は `CLV` でリセットされません (§1.5)。
-- NEO.\* の実行は `WS.MODE` の設定を mode3/オフセット0 に変更します。NEO使用後に `WS.LED` を配列モード (mode0) 等で使う場合は `WS.MODE` で戻してください。
+- NEO.\* / NEOSCROLL.\* と標準 `WS.LED` は独立して使用できます (NEO側の設定やバッファは標準 `WS.LED` に影響しません)。
 
 ---
 
@@ -646,7 +644,7 @@ NEOSCROLL.Y()
 | `NEOSCROLL.SETUP` の寸法・layout・flip 等が範囲外、合計2730px超、キャンバス8192px超 | Illegal argument |
 | NEOSCROLL.SETUP 前に NEOSCROLL.* コマンドを実行 | Illegal argument |
 | `NEOSCROLL.TEXT.FONT` の n が 1-6 外 | Illegal argument |
-| `NEO.BRIGHTNESS` (`WS.BRIGHTNESS`) の n が 0-255 外 | Illegal argument |
+| `NEO.BRIGHTNESS` の n が 0-255 外 | Illegal argument |
 | `NEOSCROLL.BRIGHTNESS` / `TEXT.BRIGHTNESS` の b が 0-255 外 | Illegal argument |
 | `NEOSCROLL.MODE` の m が 0-3 外 | Illegal argument |
 | `NEOSCROLL.PRINT` の引数が文字列でない | Syntax error |

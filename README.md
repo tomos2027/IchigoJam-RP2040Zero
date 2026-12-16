@@ -9,11 +9,11 @@ A port of IchigoJam BASIC 1.6.1 (4K version) for the **Waveshare RP2040-Zero** b
 - **Multi-voice PLAY (up to 3 voices)** via AY-3-8910 (MSX-compatible) PSG emulation, with per-voice `V0-15` volume and `SOUND reg,val` register access (single-voice BEEP/PLAY stays clean hardware PWM)
 - **NTSC color text (test/development)**: `VIDEO 9` (32×24) / `VIDEO 10` (42×27) color modes with phyllosoma original 16-color `COLOR f[,b[,c]]` / `COL f[,b[,c]]`, `ATTR x,y,a`, `PAL n,v` / `PAL n,r,g,b` / `PAL(n)` / `PAL RESET`. Display quality is still being tuned.
 - SD card: [GivetakeJam_P](https://github.com/Canon-boy4/ichigojam-firm/tree/rp2350-16130) shared-pin design (GP6/7/8/10/11)
-- **WS2812 NeoMatrix**: `WS.MODE`/`WS.PUT`/`RGB()` plus `WS.MATRIX w,h` and `WS.XY x,y,R,G,B` for easy x,y drawing on 8x8/5x5 panels (serpentine wiring and flips supported). `WS.SETUP n,offset,invert` sets the LED count limit, read offset, and output signal inversion (for inverted driver stages). `WS.BRIGHTNESS n` (0-255, alias `NEO.BRIGHTNESS`) globally dims all WS2812 output without changing the program's colors — e.g. `WS.BRIGHTNESS 32` ≈ 1/8 power (handy for multi-panel power budgets)
-- **NEO.* / NEOSCROLL.***: Annex WiFi-compatible NeoPixel commands — `NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` with RGB555 packed colors and color functions (`NEO.RGB()` etc.), plus text rendering and scrolling on 8x8 dot-matrix panels (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
+- **WS2812**: standard IchigoJam `WS.LED n[,repeat]` (OUT1/GP8 fixed) with GRB data in array `[0]` onward (3 elements per LED)
+- **NEO.* / NEOSCROLL.***: Annex WiFi-compatible NeoPixel commands — `NEO.PIXEL`/`NEO.STRIP`/`NEO.ROTATE*` with RGB555 packed colors and color functions (`NEO.RGB()` etc.), `NEO.BRIGHTNESS n` (0-255), plus text rendering and scrolling on 8x8 dot-matrix panels (`NEOSCROLL.SETUP`/`PRINT`/`SCROLL`)
 - **`PCA9685.*`**: I2C 16-channel PWM driver (PCA9685) control — 16 servos or 16-channel LED dimming (`PCA9685.SETUP`/`SETFREQ`/`PWM`, see docs/PCA9685_JA.md)
 - **`HC595.*`**: 74HC595 shift register control — add 8/16 outputs with 3 signal wires (`HC595.SETUP`/`OUT`/`PIN`/`CLEAR`, see docs/HC595_JA.md)
-- **`LED 1`/`LED 0` controls the onboard WS2812 (GP16)** — 1 = half-brightness red, 0 = off. **`WS.LED 8,n` is on GP2** (WS2812), **`WS.LED 7,n` on GP15** (external LED strip). GP16 is also used for boot blink and error diagnostics
+- **`LED 1`/`LED 0` controls the onboard WS2812 (GP16)** — 1 = half-brightness red, 0 = off. GP16 is also used for boot blink and error diagnostics. External strips can use standard `WS.LED` on OUT1/GP8 or `NEO.SETUP` on its selectable ports
 - **No back-pad pins (GP17-25) are used** — all functions on side edge pads
 
 ## Supported board
@@ -32,7 +32,7 @@ A port of IchigoJam BASIC 1.6.1 (4K version) for the **Waveshare RP2040-Zero** b
 | **NTSC video** | **GP3** | | 75Ω+560pF → video in |
 | **SD CS** | **GP6** | **IN3** | SD card DAT3/CS |
 | **SD detect** | **GP7** | **IN4** | Card detect (CD→LOW=present) |
-| **SD MISO** | **GP8** | **OUT1** | SD card DAT0 |
+| **SD MISO** | **GP8** | **OUT1** | SD card DAT0; standard `WS.LED n[,repeat]` when SDOFF |
 | OUT2 | GP9 | | |
 | **SD CLK** | **GP10** | **OUT3** | SD card CLK |
 | **SD MOSI** | **GP11** | **OUT4** | SD card CMD |
@@ -40,18 +40,18 @@ A port of IchigoJam BASIC 1.6.1 (4K version) for the **Waveshare RP2040-Zero** b
 | **OUT6** | **GP13** | | (changed from GP21) |
 | **SOUND** | **GP14** | | BEEP/PLAY/SOUND (changed from GP20) |
 | **LED** | **GP16** | onboard | `LED 1`/`LED 0` — half-brightness red on/off for onboard WS2812 |
-| **OUT7 / WS.LED 8** | **GP2** | side pad | `OUT 7,n`, `WS.LED 8,n` (WS2812) |
-| **WS.LED 7** | **GP15** | side pad | external WS2812 data out |
-| (onboard WS2812) | GP16 | onboard | boot 1 green blink, `LED`/`WS.LED 0,n`, red fast blink on error |
+| **OUT7 / NEO port 8** | **GP2** | side pad | `OUT 7,n`, `NEO.SETUP 8,...` (WS2812) |
+| **NEO port 7** | **GP15** | side pad | external WS2812 data out (`NEO.SETUP 7,...`) |
+| (onboard WS2812) | GP16 | onboard | boot 1 green blink, `LED`, NEO port 0, red fast blink on error |
 | **IN2** | GP26 | | **ADC0** analog |
 | **IN1** | GP27 | | **ADC1** analog |
 | **BTN** | GP28 | | **ADC2** |
 | I2C0 SDA/SCL | GP4/5 | | external EEPROM, ENV.IN |
 | UART TX/RX | GP0/1 | | 115200bps |
 
-> **WS2812 note**: `WS.LED 0,n` uses the **onboard GP16**, `WS.LED 7,n` outputs on **GP15**, `WS.LED 8,n` on **GP2** (3.3V logic). A 5V WS2812 strip requires a level shifter (e.g. 74AHCT125) and a common GND with a separate 5V supply. Data order is **GRB**.
+> **WS2812 note**: standard `WS.LED n[,repeat]` outputs on **OUT1/GP8** and is blocked while SDON. For other outputs, use `NEO.SETUP` (port 0=GP16, 7=GP15, 8=GP2). A 5V WS2812 strip requires a level shifter (e.g. 74AHCT125) and a common GND with a separate 5V supply. `WS.LED` data order is **GRB** in array `[0]` onward.
 >
-> Quick test (1 LED, red): `CLV:LET[0],0,40,0:WS.LED 0,1` (onboard) / `WS.LED 7,1` (GP15) / `WS.LED 8,1` (GP2)
+> Quick test (1 LED, red, OUT1/GP8): `CLV:LET[0],0,40,0:WS.LED 1`
 
 ## Building
 
